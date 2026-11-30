@@ -39,4 +39,4 @@ jobs:
 
       - name: html-validate
         if: ${{ !cancelled() }}
-        run: npx --yes html-validate@8.18.2 index.html about/index.html classic/index.html forever/index.html 404.html
+        run: npx --yes html-validate@8.18.2 index.html about/index.html join/index.html classic/index.html forever/index.html 404.html

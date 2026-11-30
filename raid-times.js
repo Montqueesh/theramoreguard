@@ -1,6 +1,7 @@
 // Raid schedule in the visitor's local time.
-// The schedule is written on the home page (index.html) in Eastern time, which
-// is also what shows without JavaScript. Each ".schedule__slot" carries its raid night:
+// The schedule is written on the home page (index.html) and on /join/
+// (join/index.html) in Eastern time, which is also what shows without
+// JavaScript. Each ".schedule__slot" carries its raid night:
 //   data-day="tue" data-start="21:00" data-end="24:00" data-zone="America/New_York"
 // For the next occurrence of each slot this works out the real moment (UTC)
 // from that wall-clock time, so daylight saving in either time zone, a raid

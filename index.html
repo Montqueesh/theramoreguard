@@ -52,9 +52,10 @@
                 <ul>
                     <li><a href="/" aria-current="page">Home</a></li>
                     <li><a href="/about/">About</a></li>
+                    <li><a href="/join/">Join</a></li>
                     <li><a href="/classic/">Classic Memories</a></li>
                     <li><a href="/forever/">Forever Memories</a></li>
-                    <li><a class="button button--solid button--small" href="https://discord.gg/theramoreguard" target="_blank" referrerpolicy="no-referrer" rel="noopener noreferrer">Join on Discord</a></li>
+                    <li><a class="button button--solid button--small" href="https://discord.gg/theramoreguard" target="_blank" referrerpolicy="no-referrer" rel="noopener noreferrer">Discord</a></li>
                 </ul>
             </nav>
         </div>
@@ -90,7 +91,8 @@
                          Each slot's data attributes drive the visitor's local time in
                          raid-times.js; keep them in step with the text. To show the next raid
                          instead of TBD, add data-raids-start="YYYY-MM-DD" (an Eastern date)
-                         to this <dl>. -->
+                         to this <dl>. The same <dl> is on /join/ (join/index.html): change
+                         both together (the site check compares them). -->
                     <dl class="facts facts--row schedule">
                         <div>
                             <dt class="eyebrow">Raid nights</dt>
@@ -104,7 +106,7 @@
                         </div>
                         <div>
                             <dt class="eyebrow">Loot</dt>
-                            <dd class="facts__value">MS Need &gt; OS Greed</dd>
+                            <dd class="facts__value">Main spec Need &gt; Off spec Greed</dd>
                             <dd class="facts__note">Master Loot when necessary</dd>
                         </div>
                     </dl>
@@ -139,7 +141,7 @@
                         </div>
                         <div>
                             <dt class="eyebrow">Loot</dt>
-                            <dd class="facts__value">MS Need &gt; OS Greed</dd>
+                            <dd class="facts__value">Main spec Need &gt; Off spec Greed</dd>
                         </div>
                     </dl>
                     <p class="realm__text"><strong>Co-GMs:</strong> Montqueesh and Boarrior</p>
@@ -228,12 +230,9 @@
                 <h2 class="section-title section-title--large" id="join-title">Join the Guard</h2>
                 <p>Recruiting is open to all. If you're polite and respectful, you'll fit right in.</p>
             </div>
-            <div class="join__steps">
-                <ol class="steps">
-                    <li><span>Join our Discord and start in <strong>#top-deck</strong>.</span></li>
-                    <li><span>Or whisper any guild member in game.</span></li>
-                </ol>
+            <div class="realm__links">
                 <a class="button button--solid" href="https://discord.gg/theramoreguard" target="_blank" referrerpolicy="no-referrer" rel="noopener noreferrer">Join us on Discord</a>
+                <a class="more-link" href="/join/">What to expect <span aria-hidden="true">→</span></a>
             </div>
         </section>
     </main>
