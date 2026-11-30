@@ -16,14 +16,16 @@ Checks (AGENTS.md has the rules behind them):
   3. Gallery memories and Home's archive cards: alt, lazy loading, thumbnail
      path and size, width/height, orphan thumbnails; big-file warnings
   4. CSP hygiene: no inline scripts or styles, no on*= handlers, one identical
-     Content-Security-Policy on all five pages
+     Content-Security-Policy on every page
   5. Links and ids: unique shareable slugs, internal #links resolve,
      legacy-links.js targets and HOME_IDS
   6. Memory parity with --base: no memory's shareable link disappears
   7. sitemap.xml, site.webmanifest, robots.txt and _config.yml (only the
      exclude list, covering CNAME and every Markdown file)
   8. No email addresses in tracked files
-  9. Reminders: the footer year
+  9. Raid schedule: the same on Home and /join/, its text agrees with its
+     data attributes, and /join/'s short copy agrees with it
+ 10. Reminders: the footer year
 "Next raid" is not checked: raid-times.js only ever shows raids that haven't
 ended, so a past data-raids-start can't show a stale date.
 """
@@ -49,12 +51,18 @@ SITE = "https://www.theramoreguard.com"
 PAGES = {
     "index.html": "/",
     "about/index.html": "/about/",
+    "join/index.html": "/join/",
     "classic/index.html": "/classic/",
     "forever/index.html": "/forever/",
     "404.html": "/404.html",
 }
 GALLERY_PAGES = ["classic/index.html", "forever/index.html"]
-SITEMAP_URLS = [SITE + "/", SITE + "/about/", SITE + "/classic/", SITE + "/forever/"]
+NOT_FOUND = "404.html"     # no aria-current, no scripts, not in the sitemap
+SITEMAP_URLS = [SITE + url for rel, url in PAGES.items() if rel != NOT_FOUND]
+# The raid schedule (<dl class="facts facts--row schedule">) is written out on
+# both of these pages and must be the same on each.
+SCHEDULE_PAGES = ["index.html", "join/index.html"]
+SCHEDULE_SUMMARY_PAGE = "join/index.html"   # has the short copy, [data-schedule-summary]
 
 THUMB_BOX = (800, 450)          # thumbnails just cover this box (AGENTS.md -> Gallery)
 ORIGINAL_WARN = 3 * 1024 * 1024  # 3 MB
@@ -69,7 +77,8 @@ CHECKS = [
     ("parity", "6. Memory parity with the base branch"),
     ("meta", "7. sitemap.xml, site.webmanifest, robots.txt, _config.yml"),
     ("email", "8. No email addresses"),
-    ("reminders", "9. Reminders"),
+    ("schedule", "9. Raid schedule"),
+    ("reminders", "10. Reminders"),
 ]
 
 
@@ -523,7 +532,9 @@ def sed_range(lines, start, end):
 
 def check_sync(pages, report):
     home = sed_extract(pages["index.html"].lines)
-    for rel in ["about/index.html", "classic/index.html", "forever/index.html", "404.html"]:
+    for rel in PAGES:
+        if rel == "index.html":
+            continue
         other = sed_extract(pages[rel].lines)
         a = [line for _, line in home]
         b = [line for _, line in other]
@@ -547,15 +558,16 @@ def check_sync(pages, report):
                 detail.append("{}:{}: {}".format(rel, other[k][0], show(other[k][1])))
             report.error("sync", at(rel, line),
                          "skip link/header/footer differs from index.html (near index.html:{}){}; "
-                         "they must be identical on all five pages except aria-current".format(
+                         "they must be identical on every page except aria-current".format(
                              home_line, ": it differs only in spaces or indentation" if spaces_only else ""),
                          detail)
             shown += 1
             if shown == 3:
                 break
 
-    for rel, url in [("index.html", "/"), ("about/index.html", "/about/"),
-                     ("classic/index.html", "/classic/"), ("forever/index.html", "/forever/")]:
+    for rel, url in PAGES.items():
+        if rel == NOT_FOUND:
+            continue
         page = pages[rel]
         count = page.text.count("aria-current")
         where = [n for n, line in enumerate(page.lines, 1) if "aria-current" in line]
@@ -568,10 +580,10 @@ def check_sync(pages, report):
         elif not any(wanted in line for line in nav):
             report.error("sync", at(rel, where[0]),
                          'aria-current="page" is not on the nav link to its own page; expected {}'.format(wanted))
-    page = pages["404.html"]
+    page = pages[NOT_FOUND]
     lines = [n for n, line in enumerate(page.lines, 1) if "aria-current" in line]
     if lines:
-        report.error("sync", at("404.html", lines[0]), "404.html must have no aria-current")
+        report.error("sync", at(NOT_FOUND, lines[0]), "404.html must have no aria-current")
 
 
 # ---------------------------------------------------------------------------
@@ -853,7 +865,7 @@ def check_csp(pages, report):
         for rel, (policy, line) in policies.items():
             if policy != home:
                 report.error("csp", at(rel, line),
-                             "Content-Security-Policy differs from index.html's; change all five pages together",
+                             "Content-Security-Policy differs from index.html's; change every page together",
                              ["index.html: {}".format(home), "{}: {}".format(rel, policy)])
 
 
@@ -943,7 +955,7 @@ def check_links(pages, files, report):
         path = local_path(url, "/")
         problem = files.problem(path)
         if problem or path not in PAGES:
-            report.error("links", "legacy-links.js", 'sends old links to "{}", which isn\'t a page ({})'.format(url, problem or "not one of the five pages"))
+            report.error("links", "legacy-links.js", 'sends old links to "{}", which isn\'t a page ({})'.format(url, problem or "not one of the site's pages"))
     for url in ("/about/", "/forever/", "/classic/"):
         if url not in targets:
             report.error("links", "legacy-links.js", 'no longer sends old links to "{}"'.format(url))
@@ -1017,7 +1029,7 @@ def check_meta(files, report):
                     report.error("meta", "sitemap.xml", '<lastmod>{}</lastmod> for {} isn\'t a YYYY-MM-DD date'.format(lastmod, loc))
         for loc in locs:
             if loc not in SITEMAP_URLS:
-                report.error("meta", "sitemap.xml", "lists {}, which isn't one of the four pages ({})".format(loc, ", ".join(SITEMAP_URLS)))
+                report.error("meta", "sitemap.xml", "lists {}, which isn't one of the site's pages ({})".format(loc, ", ".join(SITEMAP_URLS)))
             elif locs.count(loc) > 1:
                 report.error("meta", "sitemap.xml", "lists {} more than once".format(loc))
         for url in SITEMAP_URLS:
@@ -1119,7 +1131,137 @@ def check_email(report):
 
 
 # ---------------------------------------------------------------------------
-# 9. Reminders
+# 9. Raid schedule
+
+SCHEDULE_START = '<dl class="facts facts--row schedule"'
+DAY_NAMES = ("sun", "mon", "tue", "wed", "thu", "fri", "sat")
+
+
+def schedule_block(page):
+    """[(line number, text without indentation)] for the page's schedule <dl>s."""
+    out, active = [], False
+    for number, line in enumerate(page.lines, 1):
+        if not active and SCHEDULE_START in line:
+            active = True
+        if active:
+            out.append((number, line.strip()))
+            if "</dl>" in line:
+                active = False
+    return out
+
+
+def clock(value, short=False):
+    """"21:00" -> "9:00 PM" (short: "9 PM"); "24:00" is midnight, "12:00 AM"."""
+    m = re.fullmatch(r"(\d{1,2}):(\d{2})", value or "")
+    if not m or int(m.group(1)) > 24 or int(m.group(2)) > 59 or (int(m.group(1)) == 24 and m.group(2) != "00"):
+        return None
+    hour, minute = int(m.group(1)) % 24, m.group(2)
+    text = str(hour % 12 or 12)
+    if not (short and minute == "00"):
+        text += ":" + minute
+    return text + (" AM" if hour < 12 else " PM")
+
+
+def squash(text):
+    return " ".join(text.split())
+
+
+def check_schedule(pages, report):
+    # The same block on every page that has it, compared line by line without
+    # the indentation, so the text and every data attribute (data-raids-start
+    # on the <dl> too) have to match.
+    first_rel = SCHEDULE_PAGES[0]
+    blocks = {}
+    for rel in SCHEDULE_PAGES:
+        blocks[rel] = schedule_block(pages[rel])
+        count = sum(1 for n in pages[rel].nodes if n.has_class("schedule"))
+        if count != 1 or not blocks[rel]:
+            report.error("schedule", rel,
+                         "has {} raid schedules ({}...>); it needs exactly one, because raid-times.js "
+                         "fills in the first one it finds".format(count, SCHEDULE_START))
+    first = blocks[first_rel]
+    for rel in SCHEDULE_PAGES[1:]:
+        other = blocks[rel]
+        if not first or not other or [text for _, text in first] == [text for _, text in other]:
+            continue
+        for k in range(max(len(first), len(other))):
+            a = first[k] if k < len(first) else None
+            b = other[k] if k < len(other) else None
+            if a is None or b is None or a[1] != b[1]:
+                break
+        report.error("schedule", at(rel, (b or other[-1])[0]),
+                     "the raid schedule differs from {}'s; the two <dl>s must be the same (text and data "
+                     "attributes), so change both together".format(first_rel),
+                     ["{}:{}: {}".format(first_rel, a[0], a[1]) if a else "{}: the block ends here".format(first_rel),
+                      "{}:{}: {}".format(rel, b[0], b[1]) if b else "{}: the block ends here".format(rel)])
+
+    # Within a block, the text (what shows without JavaScript) has to agree
+    # with the data attributes raid-times.js reads.
+    summary_slots = None
+    for rel in SCHEDULE_PAGES:
+        page = pages[rel]
+        slots = [n for n in page.nodes if n.has_class("schedule__slot")]
+        ranges = [n for n in page.nodes if n.has_class("schedule__range")]
+        if not slots:
+            if blocks[rel]:
+                report.error("schedule", rel, "the raid schedule has no .schedule__slot")
+            continue
+        times = set()
+        for slot in slots:
+            day = (slot.get("data-day") or "").lower()
+            if day not in DAY_NAMES:
+                report.error("schedule", at(rel, slot.line), 'data-day="{}" isn\'t one of {}'.format(
+                    slot.get("data-day"), ", ".join(DAY_NAMES)))
+            elif squash(slot.content()).lower()[:3] != day:
+                report.error("schedule", at(rel, slot.line), 'the slot says "{}" but has data-day="{}"'.format(
+                    squash(slot.content()), slot.get("data-day")))
+            for name in ("data-start", "data-end"):
+                if clock(slot.get(name)) is None:
+                    report.error("schedule", at(rel, slot.line), '{}="{}" isn\'t a 24-hour HH:MM time'.format(
+                        name, slot.get(name)))
+            if not slot.get("data-zone"):
+                report.error("schedule", at(rel, slot.line), "the slot has no data-zone")
+            times.add((slot.get("data-start"), slot.get("data-end"), slot.get("data-zone")))
+        if len(times) != 1 or len(ranges) != 1:
+            # Nights with different times need one range each; that layout has
+            # no rule here yet, so say so instead of guessing.
+            report.error("schedule", at(rel, slots[0].line),
+                         "the slots have {} different time ranges and the block has {} .schedule__range; this "
+                         "check knows one range shared by every slot, so update check_schedule with the "
+                         "schedule".format(len(times), len(ranges)))
+            continue
+        start, end, _ = next(iter(times))
+        if clock(start) is None or clock(end) is None:
+            continue
+        shown = squash(ranges[0].content())
+        wanted = "{} – {}".format(clock(start), clock(end))
+        label = shown[len(wanted):].strip()
+        if not shown.startswith(wanted + " ") or not re.fullmatch(r"[A-Z]{2,4}", label):
+            report.error("schedule", at(rel, ranges[0].line),
+                         'the times read "{}", but the slots say data-start="{}" data-end="{}": expected '
+                         '"{} <zone>" (ET, for example)'.format(shown, start, end, wanted))
+            continue
+        if rel == SCHEDULE_SUMMARY_PAGE:
+            summary_slots = ([squash(s.content()) for s in slots], start, end, label)
+
+    # The short copy of the schedule ("Tue · Thu · Sun, 9 PM – 12 AM ET.").
+    page = pages[SCHEDULE_SUMMARY_PAGE]
+    summaries = [n for n in page.nodes if "data-schedule-summary" in n.attrs]
+    if len(summaries) != 1:
+        report.error("schedule", SCHEDULE_SUMMARY_PAGE,
+                     "has {} elements with data-schedule-summary; it needs exactly one, on the short copy of "
+                     "the raid schedule".format(len(summaries)))
+    elif summary_slots:
+        days, start, end, label = summary_slots
+        wanted = "{}, {} – {} {}.".format(" · ".join(days), clock(start, short=True), clock(end, short=True), label)
+        shown = squash(summaries[0].content())
+        if shown != wanted:
+            report.error("schedule", at(SCHEDULE_SUMMARY_PAGE, summaries[0].line),
+                         'the short schedule reads "{}", but the schedule\'s slots give "{}"'.format(shown, wanted))
+
+
+# ---------------------------------------------------------------------------
+# 10. Reminders
 
 def eastern_today():
     """Today's date in US Eastern time."""
@@ -1157,7 +1299,7 @@ def check_reminders(pages, today, report):
     if behind:
         rel, line, written = behind[0]
         report.warn("reminders", at(rel, line),
-                    'the footer year ({}) is behind the current year ({}): bump the year in all five footers '
+                    'the footer year ({}) is behind the current year ({}): bump the year in every footer '
                     '(<span class="year">{}</span>), since 404.html and visitors without JavaScript show the '
                     'written year'.format(written, today.year, today.year),
                     ["{}:{}: {}".format(r, n, w) for r, n, w in behind])
@@ -1200,6 +1342,7 @@ def main():
         report.skip("parity", "run with --base <git ref> (CI does on pull requests)")
     check_meta(files, report)
     check_email(report)
+    check_schedule(pages, report)
     check_reminders(pages, args.today or eastern_today(), report)
 
     report.print(time.perf_counter() - started)
