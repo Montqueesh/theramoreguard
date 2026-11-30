@@ -10,30 +10,31 @@ Before changing the site, read [AGENTS.md](AGENTS.md): the rules that keep it wo
 
 | Address | File | What's on it |
 | --- | --- | --- |
-| `/` | `index.html` | Home: hero, "Where to find us" (the WoW Forever and MoP Classic cards, with the raid schedule), the guild record, three screenshots from the archive, leadership and how to join |
+| `/` | `index.html` | Home: hero, "Where to find us" (the WoW Forever and MoP Classic cards, with the raid schedule), the guild record, three screenshots from the archive, leadership and a short "Join the Guard" teaser that links to `/join/` |
 | `/about/` | `about/index.html` | The guild's story, era by era, plus PvP, friends of the Guard, today's leadership, and the Privacy and Accessibility sections that every footer links to |
+| `/join/` | `join/index.html` | Join the Guard: what a week looks like, raiding (the same raid schedule as Home), roleplay, house rules, ranks and how to join |
 | `/classic/` | `classic/index.html` | Classic Memories: the gallery from Vanilla through Mists of Pandaria, one section per era, with an era filter |
 | `/forever/` | `forever/index.html` | Forever Memories: the WoW Forever gallery and how to add a memory |
 | any missing address | `404.html` | "Page not found"; GitHub Pages serves it for any URL that doesn't exist |
 
-Every page has the same header (anchor emblem, guild name, the main nav and a "Join on Discord" button) and the same footer. On phones and other screens narrower than 1000px the nav folds behind a "Menu" button; without JavaScript it simply shows in full.
+Every page has the same header (anchor emblem, guild name, the main nav and a "Discord" button) and the same footer. On phones and other screens narrower than 1000px the nav folds behind a "Menu" button; without JavaScript it simply shows in full.
 
 ### The header and footer are copied into every page
 
-There's no build step, so the skip link, `<header>` and `<footer>` are written out in full in each of the five HTML files. When you change one, make the same change in all five. The only difference allowed is `aria-current="page"` on the nav link for the page itself (`404.html` has none).
+There's no build step, so the skip link, `<header>` and `<footer>` are written out in full in each of the six HTML files. When you change one, make the same change in all six. The only difference allowed is `aria-current="page"` on the nav link for the page itself (`404.html` has none).
 
-The footer's copyright year is written in the HTML too. `script.js` keeps it current, but `404.html` has no scripts, so each January bump the year in all five footers. The site check warns when it's due.
+The footer's copyright year is written in the HTML too. `script.js` keeps it current, but `404.html` has no scripts, so each January bump the year in all six footers. The site check warns when it's due.
 
-To check they still match, run this in Git Bash (or any bash) from the repository folder. It should print `same:` four times:
-
-```
-for f in about/index.html classic/index.html forever/index.html 404.html; do diff <(sed -n '/class="skip-link"/p;/<header class="site-header">/,/<\/header>/p;/<footer class="site-footer">/,/<\/footer>/p' index.html | sed 's/ aria-current="page"//') <(sed -n '/class="skip-link"/p;/<header class="site-header">/,/<\/header>/p;/<footer class="site-footer">/,/<\/footer>/p' "$f" | sed 's/ aria-current="page"//') > /dev/null && echo "same: $f" || echo "DIFFERENT: $f"; done
-```
-
-That check ignores `aria-current`, so it can't tell if a page marks the wrong nav link as the current page. This one can. It should print `ok:` five times (each page except 404 marks exactly one nav link, the one to its own address; 404 marks none):
+To check they still match, run this in Git Bash (or any bash) from the repository folder. It should print `same:` five times:
 
 ```
-for p in index.html:/ about/index.html:/about/ classic/index.html:/classic/ forever/index.html:/forever/; do f=${p%%:*}; u=${p#*:}; [ "$(grep -o 'aria-current' "$f" | grep -c .)" = 1 ] && sed -n '/<nav class="site-nav"/,/<\/nav>/p' "$f" | grep -qF "<a href=\"$u\" aria-current=\"page\">" && echo "ok: $f" || echo "WRONG: $f"; done; [ "$(grep -c 'aria-current' 404.html)" = 0 ] && echo "ok: 404.html" || echo "WRONG: 404.html"
+for f in about/index.html join/index.html classic/index.html forever/index.html 404.html; do diff <(sed -n '/class="skip-link"/p;/<header class="site-header">/,/<\/header>/p;/<footer class="site-footer">/,/<\/footer>/p' index.html | sed 's/ aria-current="page"//') <(sed -n '/class="skip-link"/p;/<header class="site-header">/,/<\/header>/p;/<footer class="site-footer">/,/<\/footer>/p' "$f" | sed 's/ aria-current="page"//') > /dev/null && echo "same: $f" || echo "DIFFERENT: $f"; done
+```
+
+That check ignores `aria-current`, so it can't tell if a page marks the wrong nav link as the current page. This one can. It should print `ok:` six times (each page except 404 marks exactly one nav link, the one to its own address; 404 marks none):
+
+```
+for p in index.html:/ about/index.html:/about/ join/index.html:/join/ classic/index.html:/classic/ forever/index.html:/forever/; do f=${p%%:*}; u=${p#*:}; [ "$(grep -o 'aria-current' "$f" | grep -c .)" = 1 ] && sed -n '/<nav class="site-nav"/,/<\/nav>/p' "$f" | grep -qF "<a href=\"$u\" aria-current=\"page\">" && echo "ok: $f" || echo "WRONG: $f"; done; [ "$(grep -c 'aria-current' 404.html)" = 0 ] && echo "ok: 404.html" || echo "WRONG: 404.html"
 ```
 
 The site check (see "Before you open a PR") runs both of these checks too.
@@ -45,7 +46,7 @@ The site check (see "Before you open a PR") runs both of these checks too.
 | `style.css` | All styles for every page. Colors, fonts and sizes are custom properties at the top (`:root`) |
 | `script.js` | On every page except 404: the phone "Menu" button, the footer's copyright year and the Back to top button. On gallery pages, it shows every memory if `gallery.js` failed to run |
 | `legacy-links.js` | Home only: sends old one-page links (`/#about`, `/#wotlk`, `/#yogg`) to the new pages (see "Old links") |
-| `raid-times.js` | Home only: the raid schedule in the visitor's own time zone and, once raids have a start date, the next raid (see "Editing the raid schedule") |
+| `raid-times.js` | Home and Join: the raid schedule in the visitor's own time zone and, once raids have a start date, the next raid (see "Editing the raid schedule") |
 | `memory-count.js` | Home and Forever: keeps the memory counts up to date by counting the memories on `/classic/` and `/forever/` |
 | `gallery.js` | Classic and Forever: adds the "Show all N memories" / "Show fewer" button to each gallery section with more than 4 memories. `style.css` hides the rest from the first paint (only with JavaScript on), so their thumbnails aren't downloaded until shown |
 | `eras.js` | Classic only: the era filter buttons ("All eras", "Vanilla", ...) and era links like `/classic/#wotlk` |
@@ -53,11 +54,11 @@ The site check (see "Before you open a PR") runs both of these checks too.
 | `site.webmanifest` | Name and icons used when someone adds the site to their home screen |
 | `assets/vanilla/`, `tbc/`, `wotlk/`, `cataclysm/`, `MoP/`, `forever/` | Gallery screenshots, one folder per expansion (`forever/` for WoW Forever). These are the full-size originals the viewer opens |
 | `assets/thumbs/` | Small copies of the gallery screenshots, shown on the gallery cards and Home's archive cards. Same folders and file names as the originals, always `.jpg` (`assets/MoP/sha1.PNG` → `assets/thumbs/MoP/sha1.jpg`) |
-| `assets/*.jpg` | Hero art (`yogg.jpg` on Home, `about-bg.jpg` on About (a brightened copy of `og-vanilla.jpg`), `classic-bg.jpg` on Classic, `forever-bg.jpg` on Forever) and the era banners on Classic (`og-vanilla.jpg`, `tbc.jpg`, `wotlk-bg.jpg`, `cataclysm-bg.jpg`, `mop-bg.jpg`) |
+| `assets/*.jpg` | Hero art (`yogg.jpg` on Home, `about-bg.jpg` on About (a brightened copy of `og-vanilla.jpg`), `join-bg.jpg` on Join (made from the Forever screenshot `barrens-crossing.jpg`), `classic-bg.jpg` on Classic, `forever-bg.jpg` on Forever) and the era banners on Classic (`og-vanilla.jpg`, `tbc.jpg`, `wotlk-bg.jpg`, `cataclysm-bg.jpg`, `mop-bg.jpg`) |
 | `assets/og-image.jpg` | Preview image shown when a link to the site is posted in Discord and elsewhere: the anchor emblem and guild name over the Stormwind gate (1200x630). It's regenerated from a private template, so replace it as a whole rather than editing it |
 | `assets/favicon.ico`, `assets/icons/` | Browser tab and home-screen icons |
 | `assets/fonts/` | The site's fonts (Cinzel for headings, Source Sans 3 for text), hosted here instead of on Google, with their licenses in `OFL.txt`. Only the Latin character set is included, so a character outside it (Cyrillic, say) shows in a system font |
-| `robots.txt`, `sitemap.xml` | For search engines. The sitemap lists the four pages; update a page's `<lastmod>` date when it changes in a way worth re-crawling |
+| `robots.txt`, `sitemap.xml` | For search engines. The sitemap lists the five pages (every page except 404); update a page's `<lastmod>` date when it changes in a way worth re-crawling |
 | `_config.yml` | Keeps `README.md`, `AGENTS.md` and `CNAME` out of the published site (GitHub Pages builds it with Jekyll). Add any new Markdown file to its `exclude` list; nothing else goes in it (AGENTS.md, "Shape") |
 | `.gitattributes`, `.editorconfig` | Keep line endings as LF (Unix style) and set indents for editors, so files don't show whole-file changes when edited on Windows |
 | `.github/scripts/site-check.py`, `.github/workflows/site-check.yml` | The site check and the GitHub Actions workflow that runs it on every pull request (see "Before you open a PR"). Not published on the site |
@@ -131,13 +132,13 @@ Classic eras run in real-life order on `/classic/`. The examples below add a mad
 
 ## Editing the raid schedule
 
-The WoW Forever card on Home (`index.html`, "Where to find us") lists raid nights in Eastern time. That text is what visitors see without JavaScript; with it, `raid-times.js` adds a "Your time" line in the visitor's own time zone (hidden for visitors already on Eastern time). Each raid night is a `<span class="schedule__slot">` with:
+The WoW Forever card on Home (`index.html`, "Where to find us") and the Raiding card on Join (`join/index.html`) list raid nights in Eastern time, in the same `<dl class="facts facts--row schedule">`. That text is what visitors see without JavaScript; with it, `raid-times.js` adds a "Your time" line in the visitor's own time zone (hidden for visitors already on Eastern time). Each raid night is a `<span class="schedule__slot">` with:
 
 - `data-day`: `sun`, `mon`, `tue`, `wed`, `thu`, `fri` or `sat`
 - `data-start` and `data-end`: 24-hour Eastern times, for example `21:00` and `24:00` (24:00 means midnight at the end of the night)
 - `data-zone="America/New_York"`
 
-To change the schedule, edit both the attributes and the visible text next to them, so they agree. For example, to add Saturday:
+To change the schedule, edit both the attributes and the visible text next to them, so they agree, and make the same change on both pages: the two `<dl>`s must stay identical, line for line. For example, to add Saturday:
 
 ```html
 <span class="schedule__slot" data-day="sat" data-start="21:00" data-end="24:00" data-zone="America/New_York">Sat</span>
@@ -145,7 +146,11 @@ To change the schedule, edit both the attributes and the visible text next to th
 
 The time range below the days (`9:00 PM – 12:00 AM ET`) is shared by all the nights; if a night has different hours, list it with its own range.
 
-"Next raid" shows "TBD" until raids have a start date. Then add `data-raids-start="YYYY-MM-DD"` (an Eastern date) to the `<dl class="facts facts--row schedule">`, and it shows the next raid on or after that date in the visitor's time, or "In progress until ..." during one.
+The Join page also has a one-line copy in its "Raids" card, marked `data-schedule-summary` (`Tue · Thu · Sun, 9 PM – 12 AM ET.`). Update it to match: the days as written in the schedule, then the times without `:00`.
+
+The site check compares all of this (the two schedules with each other, the text with the attributes, and the one-line copy with the schedule), so a missed spot fails the check. If nights get different hours, the check's `check_schedule` needs updating too; it says so.
+
+"Next raid" shows "TBD" until raids have a start date. Then add `data-raids-start="YYYY-MM-DD"` (an Eastern date) to the `<dl class="facts facts--row schedule">` on both pages, and it shows the next raid on or after that date in the visitor's time, or "In progress until ..." during one.
 
 ## Old links
 
@@ -156,7 +161,7 @@ Before the redesign the whole site was one page, so links like `/#about`, `/#wot
 Every page carries a Content Security Policy in a `<meta>` tag at the top of `<head>`. It only allows scripts, styles, images, fonts and requests that come from this site itself, so keep these rules when editing:
 
 - No inline `<script>` blocks, `onclick=` style attributes or `style="..."` attributes. Put scripts in `.js` files and styles in `style.css`.
-- Don't load anything from another site (a CDN, Google Fonts, an embedded video). If you need to, the policy in all five pages has to be changed deliberately.
+- Don't load anything from another site (a CDN, Google Fonts, an embedded video). If you need to, the policy in all six pages has to be changed deliberately.
 - If something stops working after an edit, open the browser's developer console (F12): blocked items are reported there as "Content Security Policy" errors.
 
 ## Previewing locally
@@ -177,4 +182,4 @@ From the repository folder, run the site check (`python` instead of `python3` on
 python3 .github/scripts/site-check.py
 ```
 
-It checks the shared header and footer, file paths and their case, every memory and thumbnail, the Content Security Policy rules, shareable links, the sitemap and more, and prints one line per problem. Fix every ERROR; a WARNING (a very large image, the footer year is behind) is a reminder and doesn't fail. GitHub runs the same check, plus html-validate, on every pull request, so a PR shows a failing "site-check" until it's fixed. Merging into `main` requires that check to pass, so run the site check before you open the PR. AGENTS.md ("Site check") lists everything it covers.
+It checks the shared header and footer, file paths and their case, every memory and thumbnail, the Content Security Policy rules, shareable links, the sitemap, the raid schedule and more, and prints one line per problem. Fix every ERROR; a WARNING (a very large image, the footer year is behind) is a reminder and doesn't fail. GitHub runs the same check, plus html-validate, on every pull request, so a PR shows a failing "site-check" until it's fixed. Merging into `main` requires that check to pass, so run the site check before you open the PR. AGENTS.md ("Site check") lists everything it covers.
