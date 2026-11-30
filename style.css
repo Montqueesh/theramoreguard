@@ -297,7 +297,7 @@ h3 {
     border-color: var(--brass);
 }
 
-/* Phone and tablet header. The desktop header needs about 980px; check that
+/* Phone and tablet header. The desktop header needs about 975px; check that
    width again if the nav or the wordmark changes. */
 @media (max-width: 999px) {
     :root {
@@ -1126,7 +1126,7 @@ h3 {
     }
 }
 
-/* Shorter hero for inner pages (About, Classic, Forever) */
+/* Shorter hero for inner pages (About, Join, Classic, Forever) */
 
 .hero--page {
     min-height: 380px;
