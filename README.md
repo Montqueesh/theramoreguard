@@ -6,6 +6,35 @@ It's a plain static site with no build step: edit the files by hand and commit. 
 
 Before changing the site, read [AGENTS.md](AGENTS.md): the rules that keep it working, for people and AI agents alike.
 
+## Contributing
+
+New to the repo? Start here.
+
+- **Read [AGENTS.md](AGENTS.md) first.** It's the rulebook: the invariants behind the shared header and footer, the Content Security Policy, the gallery, thumbnails and shareable links. This README is the how-to.
+- **Branch from `main`** with a descriptive prefix: `content/` (pages, copy, memories), `fix/` (something broken), `docs/` (README, AGENTS.md). One change per pull request.
+- **Before you open a PR**, preview it locally at desktop and phone widths (see [Previewing locally](#previewing-locally)), then run the site check and html-validate from the repository folder (`python` instead of `python3` on Windows). Both must be clean:
+
+  ```
+  python3 .github/scripts/site-check.py --base origin/main
+  npx html-validate@8.18.2 index.html about/index.html join/index.html classic/index.html forever/index.html 404.html
+  ```
+
+  `--base origin/main` adds the memory check GitHub runs on pull requests, so `git fetch` first.
+- **Merging:** `main` is protected. A PR needs the `site-check` check to pass and a review from the code owner, Montqueesh (see `.github/CODEOWNERS`), before it can merge. Merging to `main` puts the change on the live site within a minute or two.
+- **Commit as yourself**, ideally with your GitHub noreply address (GitHub Settings → Emails → "Keep my email addresses private"), so your personal email stays out of the public history. Don't write email addresses in any file: the site check rejects them.
+- **Adding memories:** follow [Adding a new memory](#adding-a-new-memory). Before a screenshot goes in, check it:
+  - Crop or paint out overlays that aren't part of the scene: FN key prompts, "Screen Captured" messages, voice-chat name labels. If one sits over a player or the subject, ask for a clean retake instead of painting over it.
+  - Read any chat in the shot, and remove anything with personal information.
+  - Other players' names in crowd shots are OK, unless someone asks for theirs to be taken out.
+  - Give it a unique file name in lowercase with hyphens (`theramore-docks.png`): it becomes the image's shareable link.
+  - Make its thumbnail as documented (step 2 of [Adding a new memory](#adding-a-new-memory)); the site check verifies its size.
+- **Removing a memory** (or renaming its file, which changes its link): the site check deliberately fails when a memory's shareable link disappears, so that a removal is always confirmed. Ask Montqueesh first, because only the owner can merge that PR.
+- **Things that aren't in the repo:**
+  - The backlog: [GitHub Issues](https://github.com/Montqueesh/theramoreguard/issues) on this repository.
+  - The template behind `assets/og-image.jpg` and the script that builds the icons (`assets/icons/`, `assets/favicon.ico`): ask Montqueesh.
+  - The design canvas (the mockups behind the site's look): ask Montqueesh.
+  - New screenshots: the #guild-memories channel on the guild's Discord.
+
 ## Pages
 
 | Address | File | What's on it |
@@ -62,6 +91,7 @@ The site check (see "Before you open a PR") runs both of these checks too.
 | `_config.yml` | Keeps `README.md`, `AGENTS.md` and `CNAME` out of the published site (GitHub Pages builds it with Jekyll). Add any new Markdown file to its `exclude` list; nothing else goes in it (AGENTS.md, "Shape") |
 | `.gitattributes`, `.editorconfig` | Keep line endings as LF (Unix style) and set indents for editors, so files don't show whole-file changes when edited on Windows |
 | `.github/scripts/site-check.py`, `.github/workflows/site-check.yml` | The site check and the GitHub Actions workflow that runs it on every pull request (see "Before you open a PR"). Not published on the site |
+| `.github/CODEOWNERS` | Makes Montqueesh the code owner: every pull request requests their review, and the guardrails (`.github/`, `_config.yml`, `CNAME`, `AGENTS.md`) are named in it explicitly. Not published on the site |
 
 ## Adding a new memory
 
@@ -181,5 +211,7 @@ From the repository folder, run the site check (`python` instead of `python3` on
 ```
 python3 .github/scripts/site-check.py
 ```
+
+Add `--base origin/main` to also check that no memory's shareable link disappears, as GitHub does on pull requests.
 
 It checks the shared header and footer, file paths and their case, every memory and thumbnail, the Content Security Policy rules, shareable links, the sitemap, the raid schedule and more, and prints one line per problem. Fix every ERROR; a WARNING (a very large image, the footer year is behind) is a reminder and doesn't fail. GitHub runs the same check, plus html-validate, on every pull request, so a PR shows a failing "site-check" until it's fixed. Merging into `main` requires that check to pass, so run the site check before you open the PR. AGENTS.md ("Site check") lists everything it covers.
