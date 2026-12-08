@@ -25,7 +25,7 @@ New to the repo? Start here.
 - **Adding memories:** follow [Adding a new memory](#adding-a-new-memory). Before a screenshot goes in, check it:
   - Crop or paint out overlays that aren't part of the scene: FN key prompts, "Screen Captured" messages, voice-chat name labels. If one sits over a player or the subject, ask for a clean retake instead of painting over it.
   - Read any chat in the shot, and remove anything with personal information.
-  - Other players' names on the right of crowd shots are OK, unless someone asks for theirs to be taken out.
+  - Other players' names in crowd shots are OK, unless someone asks for theirs to be taken out.
   - Give it a unique file name in lowercase with hyphens (`theramore-docks.png`): it becomes the image's shareable link.
   - Make its thumbnail as documented (step 2 of [Adding a new memory](#adding-a-new-memory)); the site check verifies its size.
 - **Removing a memory** (or renaming its file, which changes its link): the site check deliberately fails when a memory's shareable link disappears, so that a removal is always confirmed. Ask Montqueesh first, because only the owner can merge that PR.
