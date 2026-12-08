@@ -1,0 +1,12 @@
+# Code owners: GitHub requests a review from these accounts on every pull
+# request that touches a matching path. The last matching pattern wins.
+# Syntax: https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners
+
+# Everything: every PR requests the owner's review.
+* @Montqueesh
+
+# The site's guardrails (site check, workflow, this file, Pages config, domain, rulebook).
+/.github/ @Montqueesh
+/_config.yml @Montqueesh
+/CNAME @Montqueesh
+/AGENTS.md @Montqueesh

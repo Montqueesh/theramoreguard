@@ -7,7 +7,7 @@ Invariants for anyone (human or agent) changing this site. The maintainer guide 
 - Plain static site, no build step, no frameworks, libraries or CDNs. Everything must stay editable by hand.
 - Six pages: `index.html` (Home), `about/index.html`, `join/index.html`, `classic/index.html`, `forever/index.html` and `404.html`. Inter-page links use the directory form (`/about/`, `/join/`, `/classic/`, `/forever/`).
 - Every path is root-absolute (`/style.css`, `/assets/...`), so the same markup works in any folder and on the 404 page at any URL.
-- Only website files belong in the repo: what the site serves, plus `CNAME`, `README.md`, `AGENTS.md`, `_config.yml`, `.gitattributes`, `.editorconfig` and the PR check (`.github/workflows/site-check.yml`, `.github/scripts/site-check.py`). No notes, plans, mockups or scratch files.
+- Only website files belong in the repo: what the site serves, plus `CNAME`, `README.md`, `AGENTS.md`, `_config.yml`, `.gitattributes`, `.editorconfig`, the PR check (`.github/workflows/site-check.yml`, `.github/scripts/site-check.py`) and `.github/CODEOWNERS`. No notes, plans, mockups or scratch files.
 - `_config.yml` exists only to keep the docs out of GitHub Pages' Jekyll build, which would otherwise serve `README.md` and `AGENTS.md` raw and render `AGENTS.md` as a themed `/AGENTS.html` that loads a third-party script. Never add a theme, plugins or other settings. Any new Markdown or other doc file must be added to its `exclude` list. The list also names `CNAME`, because a custom `exclude` replaces Pages' default one, which excludes it.
 - `CNAME` connects the domain to GitHub Pages. Never delete or rename it.
 - Content must work without JavaScript: every page reads in full, the nav shows expanded, every gallery image shows (the collapse to the first 4 per section applies only under `html.js`) and there are no era filter buttons.
@@ -96,6 +96,7 @@ Invariants for anyone (human or agent) changing this site. The maintainer guide 
 ## Site check
 
 - `main` is protected: every change goes through a pull request, and the `site-check` check must pass before it can merge. Never push to `main` directly.
+- `.github/CODEOWNERS` makes Montqueesh the code owner of everything, and names the guardrails explicitly (`.github/`, which holds this check, its workflow and CODEOWNERS itself, plus `_config.yml`, `CNAME` and `AGENTS.md`), so Montqueesh is the required reviewer for changes to them.
 - Before every PR, run `python3 .github/scripts/site-check.py` (and html-validate); CI runs both on every PR. Run it from the repo root (`python` on Windows); add `--base origin/main` to include the memory parity check, as CI does on pull requests. It uses the Python standard library only, prints one line per problem (`file:line`) grouped by check, and exits 1 on any ERROR; WARNINGs never fail it.
 - What it checks:
   1. Header/footer sync and `aria-current`, exactly as in "Shared header and footer".
