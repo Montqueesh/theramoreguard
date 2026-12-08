@@ -76,7 +76,7 @@ Invariants for anyone (human or agent) changing this site. The maintainer guide 
 - Join's "Raids" card repeats the schedule in one line, marked `data-schedule-summary`: the slots' day names joined with ` · `, then the times without `:00` and the zone (`Tue · Thu · Sun, 9 PM – 12 AM ET.`). raid-times.js doesn't touch it. Site check 9 covers all three rules.
 - raid-times.js converts each slot's next occurrence with `Intl.DateTimeFormat`: it finds the real UTC instant of that Eastern wall-clock time on the actual date, so DST in either zone, local weekday shifts and the midnight end are right. Never hard-code offsets (-5/-4) or assume a fixed difference between zones.
 - The "Your time" line (`.schedule__local`) is hidden when the visitor's offsets equal the slot zone's (Toronto counts as Eastern). It repeats the days only when they differ from the Eastern ones; slots whose local times differ in a DST-change week are listed as separate groups. English 12-hour times, en dash between them.
-- "Next raid" (`.schedule__next`) stays as the HTML text (TBD) unless the `.schedule` element has `data-raids-start="YYYY-MM-DD"`. The script writes only the value; the label is in the HTML.
+- "Next raid" (`.schedule__next`) stays as the HTML text (TBD) unless the `.schedule` element has `data-raids-start="YYYY-MM-DD"`. The script writes only the value; the label is in the HTML. Without `data-raids-start` it puts back the text it found (as `textContent`), so a one-off raid can be written in by hand: plain text only in `.schedule__next`, detail in a sibling `.facts__note`.
 - No ticking timers and no live regions: it renders at load and on `visibilitychange`.
 
 ## Files and line endings
