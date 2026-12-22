@@ -15,19 +15,27 @@ Checks (AGENTS.md has the rules behind them):
      page links resolve to a file with exact case
   3. Gallery memories and Home's archive cards: alt, lazy loading, thumbnail
      path and size, width/height, orphan thumbnails; big-file warnings
-  4. CSP hygiene: no inline scripts or styles, no on*= handlers, one identical
-     Content-Security-Policy on every page
-  5. Links and ids: unique shareable slugs, internal #links resolve,
-     legacy-links.js targets and HOME_IDS
+  4. CSP, other origins and outbound links: no inline scripts or styles, no
+     on*= handlers, the one expected Content-Security-Policy on every page,
+     nothing loaded from another origin (src, srcset, <link>, CSS url() and
+     @import), and no-referrer attributes on every link to another site
+  5. Links and ids: unique shareable slugs, data-slug in link form, internal
+     #links resolve, legacy-links.js targets and HOME_IDS
   6. Memory parity with --base: no memory's shareable link disappears
-  7. sitemap.xml, site.webmanifest, robots.txt and _config.yml (only the
-     exclude list, covering CNAME and every Markdown file)
+  7. sitemap.xml, site.webmanifest, robots.txt and _config.yml (only one
+     exclude list, covering CNAME and every Markdown file); warns about a
+     top-level file or folder that isn't part of the site
   8. No email addresses in tracked files
   9. Raid schedule: the same on Home and /join/, its text agrees with its
-     data attributes, and /join/'s short copy agrees with it
+     data attributes (days, times, time zone), every part raid-times.js
+     needs is there, data-raids-start is a real date, and /join/'s short copy
+     agrees with it; warns when a hand-written "Next raid" date has passed
+     or its weekday doesn't match its date
  10. Reminders: the footer year
-"Next raid" is not checked: raid-times.js only ever shows raids that haven't
-ended, so a past data-raids-start can't show a stale date.
+ 11. Page head: canonical and og:url are the page's own address, and each
+     page loads exactly its own scripts, in <head>, with defer where expected
+A past data-raids-start is fine: raid-times.js only ever shows raids that
+haven't ended, so it can't show a stale date.
 """
 
 import argparse
@@ -46,6 +54,15 @@ from html.parser import HTMLParser
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SITE = "https://www.theramoreguard.com"
+# The site's own domain. Only SITE itself is the pages' origin; the apex and
+# http:// forms redirect to it, so a link to any of them is an internal link.
+OWN_HOSTS = ("www.theramoreguard.com", "theramoreguard.com")
+# The policy every page carries, word for word (AGENTS.md -> Content Security
+# Policy). Changing it is deliberate: change all six pages, this string and
+# AGENTS.md together.
+EXPECTED_CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+                "font-src 'self'; connect-src 'self'; manifest-src 'self'; object-src 'none'; "
+                "base-uri 'self'; form-action 'none'; upgrade-insecure-requests")
 
 # Page file -> the address it's served at.
 PAGES = {
@@ -63,6 +80,13 @@ SITEMAP_URLS = [SITE + url for rel, url in PAGES.items() if rel != NOT_FOUND]
 # both of these pages and must be the same on each.
 SCHEDULE_PAGES = ["index.html", "join/index.html"]
 SCHEDULE_SUMMARY_PAGE = "join/index.html"   # has the short copy, [data-schedule-summary]
+# Top-level files and folders that are the site, besides the pages (PAGES) and
+# their scripts (PAGE_SCRIPTS): AGENTS.md -> Shape. Anything else at the top of
+# the repo that GitHub Pages would publish gets a WARNING in check 7.
+SITE_TOP_LEVEL = {"assets", "style.css", "site.webmanifest", "robots.txt", "sitemap.xml"}
+# Old one-page links that legacy-links.js sends to the same id on /about/
+# ("/about/#" + id, lowercased first).
+LEGACY_ABOUT_IDS = ("privacy", "accessibility")
 
 THUMB_BOX = (800, 450)          # thumbnails just cover this box (AGENTS.md -> Gallery)
 ORIGINAL_WARN = 3 * 1024 * 1024  # 3 MB
@@ -72,13 +96,14 @@ CHECKS = [
     ("sync", "1. Header/footer sync and aria-current"),
     ("paths", "2. Local paths (exact case)"),
     ("gallery", "3. Gallery memories and thumbnails"),
-    ("csp", "4. CSP hygiene"),
+    ("csp", "4. CSP, other origins and outbound links"),
     ("links", "5. Shareable links, internal #links and old links"),
     ("parity", "6. Memory parity with the base branch"),
     ("meta", "7. sitemap.xml, site.webmanifest, robots.txt, _config.yml"),
     ("email", "8. No email addresses"),
     ("schedule", "9. Raid schedule"),
     ("reminders", "10. Reminders"),
+    ("head", "11. Page head: canonical, og:url and scripts"),
 ]
 
 
@@ -188,6 +213,7 @@ class Node:
         self.tag = tag
         self.attrs = attrs
         self.line = line
+        self.end = None      # the line of its end tag, once that's read
         self.parent = parent
         self.children = []
         self.text = []
@@ -245,6 +271,7 @@ class TreeBuilder(HTMLParser):
         tag = tag.lower()
         for i in range(len(self.stack) - 1, 0, -1):
             if self.stack[i].tag == tag:
+                self.stack[i].end = self.getpos()[0]
                 del self.stack[i:]
                 return
 
@@ -330,19 +357,53 @@ def kb(n):
 # URLs
 
 SCHEME = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
+CSS_URL = re.compile(r"url\(\s*(['\"]?)(.*?)\1\s*\)")
+CSS_IMPORT = re.compile(r"@import\s+(['\"])(.*?)\1")   # @import "..." with no url()
+
+
+def split_address(url):
+    """urlsplit() of a full http(s) or //host address, or None for anything
+    else. Browsers read a backslash in these as a slash."""
+    url = (url or "").strip().replace("\\", "/")
+    if url.startswith("//"):
+        url = "https:" + url
+    elif not SCHEME.match(url):
+        return None
+    try:
+        parts = urllib.parse.urlsplit(url)
+        parts.hostname
+    except ValueError:
+        return None
+    return parts if parts.scheme.lower() in ("http", "https") else None
+
+
+def url_kind(url):
+    """How a URL written in a page relates to this site:
+      "local"     a path, ?query or #fragment (no scheme, no host)
+      "own"       a full address on the site's own domain: http or https,
+                  www or apex, or //host
+      "external"  an http(s) or //host address anywhere else
+      "other"     any other scheme (mailto:, data:, javascript:)"""
+    url = (url or "").strip()
+    if not SCHEME.match(url) and not url.replace("\\", "/").startswith("//"):
+        return "local"
+    parts = split_address(url)
+    if parts is None:
+        return "other"
+    return "own" if (parts.hostname or "").lower().rstrip(".") in OWN_HOSTS else "external"
 
 
 def local_path(url, base_url):
     """The repo path a local URL points at, or None for external links,
-    mailto:, data: and #fragments. Own-domain absolute URLs count as local."""
+    mailto:, data: and #fragments. Full addresses on the site's own domain
+    count as local (https://www..., http://, the apex domain, //host)."""
     url = (url or "").strip()
     if not url or url.startswith("#"):
         return None
-    if url.lower().startswith(SITE.lower()):
-        url = url[len(SITE):] or "/"
-        if not url.startswith("/"):
-            return None
-    elif SCHEME.match(url) or url.startswith("//"):
+    kind = url_kind(url)
+    if kind == "own":
+        url = split_address(url).path or "/"
+    elif kind != "local":
         return None
     path = url.split("#", 1)[0].split("?", 1)[0]
     if not path:
@@ -426,6 +487,9 @@ class Files:
 
 # ---------------------------------------------------------------------------
 # Shareable links (lightbox.js)
+
+SLUG_FORM = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")   # what a filename's slug looks like
+
 
 def full_src(img):
     return img.get("data-full") or img.get("src") or ""
@@ -603,7 +667,7 @@ def check_paths(pages, files, report):
                 for part in node.get("srcset").split(","):
                     if part.strip():
                         urls.append(("srcset", part.strip().split()[0]))
-            if node.tag == "meta" and (node.get("content") or "").lower().startswith(SITE.lower()):
+            if node.tag == "meta" and url_kind(node.get("content")) == "own":
                 urls.append(("content", node.get("content")))
             if node.get("data-memory-count") is not None:
                 named = node.get("data-memory-count").split() or ["/classic/", "/forever/"]
@@ -619,7 +683,7 @@ def check_paths(pages, files, report):
 
     css = read_text("style.css")
     for number, line in enumerate(css.split("\n"), 1):
-        for m in re.finditer(r"url\(\s*(['\"]?)(.*?)\1\s*\)", line):
+        for m in CSS_URL.finditer(line):
             url = m.group(2)
             if url.startswith("data:"):
                 continue
@@ -832,10 +896,41 @@ def check_gallery(pages, files, report):
 
 
 # ---------------------------------------------------------------------------
-# 4. CSP hygiene
+# 4. CSP, other origins and outbound links
+
+def loaded_urls(node):
+    """(attribute, URL) for everything this element makes the browser load or
+    connect to: src, poster, srcset, <object data> and every <link href>
+    except the canonical address."""
+    urls = [(name, node.get(name)) for name in ("src", "poster") if node.get(name)]
+    for name in ("srcset", "imagesrcset"):
+        for part in (node.get(name) or "").split(","):
+            if part.strip():
+                urls.append((name, part.strip().split()[0]))
+    if node.tag == "link" and node.get("href") and "canonical" not in (node.get("rel") or "").lower().split():
+        urls.append(("href", node.get("href")))
+    if node.tag == "object" and node.get("data"):
+        urls.append(("data", node.get("data")))
+    return urls
+
+
+def origin_problem(url):
+    """Why a URL the site loads isn't allowed, or None. Everything a page
+    loads is a file in this repo, written as a path (AGENTS.md -> Shape), so
+    it is the page's own origin everywhere, the local preview included."""
+    kind = url_kind(url)
+    lowered = (url or "").strip().lower()
+    if kind == "local" or lowered.startswith(("data:", "javascript:")):
+        return None  # javascript: has its own error
+    if kind == "own":
+        return ("is a full address on the site's own domain; write it as a path starting with / "
+                "(AGENTS.md -> Shape)")
+    return ("doesn't come from this site. Everything a page loads has to: the Content Security Policy blocks "
+            "the rest, and the Privacy section on /about/ promises it. Put the file in the repo and use a "
+            "path starting with /")
+
 
 def check_csp(pages, report):
-    policies = {}
     for rel, page in pages.items():
         for node in page.nodes:
             where = at(rel, node.line)
@@ -854,19 +949,46 @@ def check_csp(pages, report):
             for name in ("href", "src"):
                 if (node.get(name) or "").strip().lower().startswith("javascript:"):
                     report.error("csp", where, '{}="javascript:..." is inline script'.format(name))
+            # Nothing is loaded from another origin.
+            for name, url in loaded_urls(node):
+                problem = origin_problem(url)
+                if problem:
+                    report.error("csp", where, '<{}> {}="{}" {}'.format(node.tag, name, url, problem))
+            # Links to other sites open in a new tab and send no referrer
+            # (AGENTS.md -> Markup and accessibility; /about/#privacy promises it).
+            if node.tag in ("a", "area") and url_kind(node.get("href")) == "external":
+                rel_tokens = (node.get("rel") or "").lower().split()
+                missing = []
+                if (node.get("target") or "").lower() != "_blank":
+                    missing.append('target="_blank"')
+                if (node.get("referrerpolicy") or "").lower() != "no-referrer":
+                    missing.append('referrerpolicy="no-referrer"')
+                missing.extend('rel "{}"'.format(token) for token in ("noopener", "noreferrer")
+                               if token not in rel_tokens)
+                if missing:
+                    report.error("csp", where,
+                                 'the link to another site, href="{}", is missing {}; every outbound link has '
+                                 'target="_blank" referrerpolicy="no-referrer" rel="noopener noreferrer", as the '
+                                 'Privacy section on /about/ promises'.format(node.get("href"), ", ".join(missing)))
         metas = [n for n in page.nodes if n.tag == "meta"
                  and (n.get("http-equiv") or "").lower() == "content-security-policy"]
         if len(metas) != 1:
             report.error("csp", rel, "has {} Content-Security-Policy <meta> tags; it needs exactly one".format(len(metas)))
-        else:
-            policies[rel] = (metas[0].get("content"), metas[0].line)
-    if "index.html" in policies:
-        home = policies["index.html"][0]
-        for rel, (policy, line) in policies.items():
-            if policy != home:
-                report.error("csp", at(rel, line),
-                             "Content-Security-Policy differs from index.html's; change every page together",
-                             ["index.html: {}".format(home), "{}: {}".format(rel, policy)])
+        elif metas[0].get("content") != EXPECTED_CSP:
+            report.error("csp", at(rel, metas[0].line),
+                         "the Content-Security-Policy isn't the site's policy, word for word. If the change is "
+                         "meant, change all six pages, EXPECTED_CSP in site-check.py and AGENTS.md (Content "
+                         "Security Policy) together",
+                         ["expected: {}".format(EXPECTED_CSP), "found:    {}".format(metas[0].get("content"))])
+
+    # style.css: url() and @import (check 2 resolves the local ones).
+    for number, line in enumerate(read_text("style.css").split("\n"), 1):
+        found = [("url({})", m.group(2)) for m in CSS_URL.finditer(line)]
+        found += [('@import "{}"', m.group(2)) for m in CSS_IMPORT.finditer(line)]
+        for shape, url in found:
+            problem = origin_problem(url)
+            if problem:
+                report.error("csp", at("style.css", number), shape.format(url) + " " + problem)
 
 
 # ---------------------------------------------------------------------------
@@ -889,6 +1011,13 @@ def check_links(pages, files, report):
                 report.error("links", at(rel, line), 'duplicate id="{}" (also on line {})'.format(ident, seen[ident]))
             else:
                 seen[ident] = line
+        # lightbox.js uses a data-slug as written (trimmed, lowercased), so
+        # it has to be in link form already.
+        for node in page.nodes:
+            if "data-slug" in node.attrs and not SLUG_FORM.fullmatch(node.get("data-slug")):
+                report.error("links", at(rel, node.line),
+                             'data-slug="{}" isn\'t in link form: lowercase letters and digits, with single '
+                             'hyphens between words (data-slug="garrosh-heroic")'.format(node.get("data-slug")))
     for rel in GALLERY_PAGES:
         slugs[rel] = page_slugs(pages[rel], report)
 
@@ -899,7 +1028,7 @@ def check_links(pages, files, report):
                      'shareable link "#{}" ({}) is also used on /classic/ by {}; give one a data-slug'.format(
                          slug, full_src(img), full_src(slugs[GALLERY_PAGES[0]][slug])))
 
-    _, home_ids, targets = legacy_rules()
+    legacy_js, home_ids, targets = legacy_rules()
     home_ids = home_ids or []
 
     def found_on(rel, frag):
@@ -924,6 +1053,10 @@ def check_links(pages, files, report):
                 return "no id on Home (it's in HOME_IDS, so the link stays on Home)"
             if low in ("about", "forever"):
                 return None
+            if low in LEGACY_ABOUT_IDS:
+                if found_on("about/index.html", low):
+                    return None
+                return "legacy-links.js sends it to /about/#{}, which doesn't exist".format(low)
             if found_on("classic/index.html", frag):
                 return None
             return "no such id on Home, and legacy-links.js sends it to /classic/#{}, which doesn't exist either".format(frag)
@@ -959,6 +1092,15 @@ def check_links(pages, files, report):
     for url in ("/about/", "/forever/", "/classic/"):
         if url not in targets:
             report.error("links", "legacy-links.js", 'no longer sends old links to "{}"'.format(url))
+    about_ids = {ident for ident, _ in pages["about/index.html"].ids()}
+    about_rule = re.search(r"\"/about/#\"\s*\+", legacy_js)
+    for ident in LEGACY_ABOUT_IDS:
+        if not about_rule or '"{}"'.format(ident) not in legacy_js:
+            report.error("links", "legacy-links.js",
+                         'no longer sends the old link /#{0} to "/about/#{0}"'.format(ident))
+        if ident not in about_ids:
+            report.error("links", "about/index.html",
+                         'has no id="{0}", but legacy-links.js sends the old link /#{0} to /about/#{0}'.format(ident))
     page_ids = {}
     for ident, line in pages["index.html"].ids():
         page_ids.setdefault(ident.lower(), line)
@@ -1065,12 +1207,17 @@ def check_jekyll_config(files, report):
     except OSError:
         report.error("meta", "_config.yml", "is missing; without it GitHub Pages publishes AGENTS.md and README.md")
         return
-    exclude, in_list = [], False
+    exclude, in_list, keys = [], False, 0
     for number, line in enumerate(lines, 1):
         stripped = line.strip()
         if not stripped or stripped.startswith("#"):
             continue
         if line == "exclude:":
+            keys += 1
+            if keys > 1:
+                report.error("meta", at("_config.yml", number),
+                             "a second exclude: key; YAML keeps only the last one, so the list above it would "
+                             "stop being excluded. Put every entry in one list")
             in_list = True
             continue
         item = re.fullmatch(r"\s+-\s+(\S+)", line)
@@ -1087,6 +1234,27 @@ def check_jekyll_config(files, report):
             continue
         if not any(rel == e.rstrip("/") or rel.startswith(e.rstrip("/") + "/") for e in exclude):
             report.error("meta", rel, "this Markdown file would be published on the site; add it to exclude in _config.yml")
+
+    # Anything else at the top of the repo that would be published and isn't
+    # part of the site (NOTES.txt, docs/). Jekyll leaves out names starting
+    # with a dot or an underscore, and whatever exclude lists.
+    known = SITE_TOP_LEVEL | {rel.split("/")[0] for rel in PAGES}
+    known |= {name for scripts in PAGE_SCRIPTS.values() for name, _ in scripts}
+    left_out = {e.rstrip("/") for e in exclude}
+    top = {}
+    for rel in files.all:
+        name = rel.split("/")[0]
+        top[name] = top.get(name, False) or "/" in rel
+    for name, folder in sorted(top.items()):
+        if name in known or name in left_out or name.startswith((".", "_", "#", "~")):
+            continue
+        if not folder and name.lower().endswith(MARKDOWN_EXTS):
+            continue  # the ERROR above
+        report.warn("meta", name + ("/" if folder else ""),
+                    "this {} at the top of the repo would be published at {}/{}{}, but it isn't one of the "
+                    "site's files (AGENTS.md -> Shape). If it isn't part of the site, keep it out of the repo or "
+                    "add it to exclude in _config.yml; if it is, add it to SITE_TOP_LEVEL in site-check.py".format(
+                        "folder" if folder else "file", SITE, urllib.parse.quote(name), "/" if folder else ""))
 
 
 # ---------------------------------------------------------------------------
@@ -1133,29 +1301,55 @@ def check_email(report):
 # ---------------------------------------------------------------------------
 # 9. Raid schedule
 
-SCHEDULE_START = '<dl class="facts facts--row schedule"'
+SCHEDULE_MARKUP = '<dl class="facts facts--row schedule">'
 DAY_NAMES = ("sun", "mon", "tue", "wed", "thu", "fri", "sat")
+# data-zone -> the label written after the times. raid-times.js drops a slot
+# whose zone the browser can't use, so a typo would silently lose "Your time".
+# Add a zone and its label here when the schedule starts using one.
+SCHEDULE_ZONES = {"America/New_York": "ET"}
+# What raid-times.js reads off the schedule element: it needs at least one
+# slot, exactly this "Your time" line and this "Next raid" value.
+SCHEDULE_PARTS = {
+    "schedule__local": '<dd class="facts__note schedule__local" hidden></dd>',
+    "schedule__next": '<dd class="facts__value schedule__next">TBD</dd>',
+}
+RAIDS_START = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")   # as raid-times.js reads it
+
+MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")   # datetime.date.weekday() order
+WEEKDAY_NAMES = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+# "Wed, Dec 9", "Dec 9", "Wednesday, December 9th, 2026"
+WRITTEN_DATE = re.compile(
+    r"(?:\b(mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:r(?:s(?:day)?)?)?|fri(?:day)?|sat(?:urday)?"
+    r"|sun(?:day)?)\.?,?\s+)?"
+    r"\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?"
+    r"|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?\s+([0-9]{1,2})(?:st|nd|rd|th)?\b(?:,?\s+([0-9]{4})\b)?",
+    re.I)
 
 
-def schedule_block(page):
-    """[(line number, text without indentation)] for the page's schedule <dl>s."""
-    out, active = [], False
-    for number, line in enumerate(page.lines, 1):
-        if not active and SCHEDULE_START in line:
-            active = True
-        if active:
-            out.append((number, line.strip()))
-            if "</dl>" in line:
-                active = False
-    return out
+def schedule_lines(page, node):
+    """[(line number, text without indentation)] for the schedule element,
+    from the line of its start tag to the line of its end tag."""
+    last = node.end or max([node.line] + [n.line for n in node.walk()])
+    return [(number, page.lines[number - 1].strip()) for number in range(node.line, last + 1)]
+
+
+def clock_minutes(value):
+    """"21:00" -> 1260 minutes after midnight; "24:00" (midnight at the end of
+    the day) -> 1440. None if it isn't a 24-hour HH:MM time."""
+    m = re.fullmatch(r"([0-9]{1,2}):([0-9]{2})", value or "")
+    if not m:
+        return None
+    total = int(m.group(1)) * 60 + int(m.group(2))
+    return total if int(m.group(2)) < 60 and total <= 1440 else None
 
 
 def clock(value, short=False):
     """"21:00" -> "9:00 PM" (short: "9 PM"); "24:00" is midnight, "12:00 AM"."""
-    m = re.fullmatch(r"(\d{1,2}):(\d{2})", value or "")
-    if not m or int(m.group(1)) > 24 or int(m.group(2)) > 59 or (int(m.group(1)) == 24 and m.group(2) != "00"):
+    total = clock_minutes(value)
+    if total is None:
         return None
-    hour, minute = int(m.group(1)) % 24, m.group(2)
+    hour, minute = total // 60 % 24, "{:02d}".format(total % 60)
     text = str(hour % 12 or 12)
     if not (short and minute == "00"):
         text += ":" + minute
@@ -1166,22 +1360,55 @@ def squash(text):
     return " ".join(text.split())
 
 
-def check_schedule(pages, report):
+def written_dates(text, today):
+    """[(date, weekday)] for the calendar dates written in text ("Wed, Dec 9",
+    "December 9, 2026"); weekday is the one written with the date, as
+    datetime.date.weekday() counts them, or None.
+    A date with no year is read as the one nearest to today, out of last
+    year, this year and next year. So "Sat, Jan 2" seen in late December is
+    next year's, and a "Dec 30" left in place is still last year's in
+    January. The written weekday never picks the year: it is only compared
+    with the date, so "Thu, Dec 9" in a year when Dec 9 is a Wednesday is
+    reported instead of being read as some other year's Thursday."""
+    found = []
+    for m in WRITTEN_DATE.finditer(text):
+        weekday, month, day, year = m.groups()
+        month = MONTHS.index(month[:3].lower()) + 1
+        dates = []
+        for y in ([int(year)] if year else [today.year - 1, today.year, today.year + 1]):
+            try:
+                dates.append(datetime.date(y, month, int(day)))
+            except ValueError:
+                pass  # Feb 30, or Feb 29 in that year
+        if dates:
+            found.append((min(dates, key=lambda d: abs((d - today).days)),
+                          WEEKDAYS.index(weekday[:3].lower()) if weekday else None))
+    return found
+
+
+def check_schedule(pages, today, report):
+    # Each page has exactly one element with the class "schedule" (found by
+    # the class, whatever its other classes and attributes), because
+    # raid-times.js fills in the first one it finds.
+    nodes = {}
+    for rel in SCHEDULE_PAGES:
+        found = [n for n in pages[rel].nodes if n.has_class("schedule")]
+        if len(found) == 1:
+            nodes[rel] = found[0]
+        else:
+            report.error("schedule", at(rel, found[1].line if found else None),
+                         'has {} elements with the class "schedule"; it needs exactly one, the raid schedule '
+                         "({}), because raid-times.js fills in the first one it finds".format(
+                             len(found), SCHEDULE_MARKUP))
+
     # The same block on every page that has it, compared line by line without
     # the indentation, so the text and every data attribute (data-raids-start
     # on the <dl> too) have to match.
     first_rel = SCHEDULE_PAGES[0]
-    blocks = {}
-    for rel in SCHEDULE_PAGES:
-        blocks[rel] = schedule_block(pages[rel])
-        count = sum(1 for n in pages[rel].nodes if n.has_class("schedule"))
-        if count != 1 or not blocks[rel]:
-            report.error("schedule", rel,
-                         "has {} raid schedules ({}...>); it needs exactly one, because raid-times.js "
-                         "fills in the first one it finds".format(count, SCHEDULE_START))
-    first = blocks[first_rel]
+    blocks = {rel: schedule_lines(pages[rel], node) for rel, node in nodes.items()}
+    first = blocks.get(first_rel)
     for rel in SCHEDULE_PAGES[1:]:
-        other = blocks[rel]
+        other = blocks.get(rel)
         if not first or not other or [text for _, text in first] == [text for _, text in other]:
             continue
         for k in range(max(len(first), len(other))):
@@ -1198,15 +1425,77 @@ def check_schedule(pages, report):
     # Within a block, the text (what shows without JavaScript) has to agree
     # with the data attributes raid-times.js reads.
     summary_slots = None
+    stale, wrong_day = [], []
     for rel in SCHEDULE_PAGES:
-        page = pages[rel]
-        slots = [n for n in page.nodes if n.has_class("schedule__slot")]
-        ranges = [n for n in page.nodes if n.has_class("schedule__range")]
+        if rel not in nodes:
+            continue
+        page, schedule = pages[rel], nodes[rel]
+        inside = list(schedule.walk())
+        # raid-times.js only looks inside the schedule element.
+        for node in page.nodes:
+            for name in ("schedule__slot",) + tuple(SCHEDULE_PARTS):
+                if node.has_class(name) and not any(node is n for n in inside):
+                    report.error("schedule", at(rel, node.line),
+                                 "this .{} is outside the raid schedule (the <dl> on line {}), so raid-times.js "
+                                 "never reads it; move it inside".format(name, schedule.line))
+        slots = [n for n in inside if n.has_class("schedule__slot")]
+        ranges = [n for n in inside if n.has_class("schedule__range")]
+
+        parts = {}
+        for name, markup in SCHEDULE_PARTS.items():
+            found = [n for n in inside if n.has_class(name)]
+            if len(found) == 1:
+                parts[name] = found[0]
+            else:
+                report.error("schedule", at(rel, found[1].line if found else schedule.line),
+                             "the raid schedule has {} .{} elements; it needs exactly one ({}), or raid-times.js "
+                             "stops and shows no local times".format(len(found), name, markup))
+
+        # data-raids-start, when it's there, is a real date written the one
+        # way raid-times.js reads it. (A date it can't read leaves "Next raid"
+        # as written, without a word; an impossible one rolls over into the
+        # next month.)
+        raids_start = schedule.get("data-raids-start")
+        if raids_start is not None:
+            try:
+                if not RAIDS_START.fullmatch(raids_start):
+                    raise ValueError(raids_start)
+                datetime.date(int(raids_start[:4]), int(raids_start[5:7]), int(raids_start[8:]))
+            except ValueError:
+                report.error("schedule", at(rel, schedule.line),
+                             'data-raids-start="{}" isn\'t a real date written YYYY-MM-DD (2026-12-09, for '
+                             'example); raid-times.js would ignore it or show the wrong day. Fix it, or remove '
+                             'the attribute until raids have a start date'.format(raids_start))
+
+        # "Next raid": plain text only, because raid-times.js puts back the
+        # text it found (as textContent).
+        next_raid = parts.get("schedule__next")
+        if next_raid is not None:
+            written = squash(next_raid.content())
+            if next_raid.children:
+                report.error("schedule", at(rel, next_raid.line),
+                             "\"Next raid\" (.schedule__next) has markup inside it (<{}>); keep it plain text, "
+                             "because raid-times.js puts the text back without the tags. Detail goes in a "
+                             "<dd class=\"facts__note\"> after it".format(next_raid.children[0].tag))
+            elif not written:
+                report.error("schedule", at(rel, next_raid.line),
+                             '"Next raid" (.schedule__next) is empty; write TBD, or the one-off raid\'s date and time')
+            elif raids_start is None and written.upper() != "TBD":
+                # A one-off raid written in by hand: its weekday has to be
+                # that date's, and a reminder is due once the date has passed.
+                dates = written_dates(written, today)
+                for date, weekday in dates:
+                    if weekday is not None and date.weekday() != weekday:
+                        wrong_day.append((rel, next_raid.line, written, date, weekday))
+                        break
+                if dates and max(date for date, _ in dates) < today:
+                    stale.append((rel, next_raid.line, written, max(date for date, _ in dates)))
+
         if not slots:
-            if blocks[rel]:
-                report.error("schedule", rel, "the raid schedule has no .schedule__slot")
+            report.error("schedule", at(rel, schedule.line), "the raid schedule has no .schedule__slot")
             continue
         times = set()
+        told = set()   # the nights usually share their times and zone: say each problem once
         for slot in slots:
             day = (slot.get("data-day") or "").lower()
             if day not in DAY_NAMES:
@@ -1219,9 +1508,26 @@ def check_schedule(pages, report):
                 if clock(slot.get(name)) is None:
                     report.error("schedule", at(rel, slot.line), '{}="{}" isn\'t a 24-hour HH:MM time'.format(
                         name, slot.get(name)))
-            if not slot.get("data-zone"):
+            starts, ends = clock_minutes(slot.get("data-start")), clock_minutes(slot.get("data-end"))
+            if starts is not None and ends is not None and ends <= starts and (starts, ends) not in told:
+                # raid-times.js puts the end on the same calendar day as the start.
+                told.add((starts, ends))
+                report.error("schedule", at(rel, slot.line),
+                             'data-end="{}" is not after data-start="{}"; midnight at the end of the night is '
+                             '24:00, and a raid that runs past midnight needs a change to raid-times.js first '
+                             '(AGENTS.md -> Raid schedule)'.format(slot.get("data-end"), slot.get("data-start")))
+            zone = slot.get("data-zone")
+            if not zone:
                 report.error("schedule", at(rel, slot.line), "the slot has no data-zone")
-            times.add((slot.get("data-start"), slot.get("data-end"), slot.get("data-zone")))
+            elif zone not in SCHEDULE_ZONES and zone not in told:
+                told.add(zone)
+                report.error("schedule", at(rel, slot.line),
+                             'data-zone="{}" isn\'t a time zone this check knows ({}); raid-times.js drops a '
+                             'slot whose zone the browser can\'t use. Fix the typo, or add the zone and its '
+                             'label to SCHEDULE_ZONES in site-check.py'.format(
+                                 zone, ", ".join('{} with the label "{}"'.format(z, label)
+                                                 for z, label in SCHEDULE_ZONES.items())))
+            times.add((slot.get("data-start"), slot.get("data-end"), zone))
         if len(times) != 1 or len(ranges) != 1:
             # Nights with different times need one range each; that layout has
             # no rule here yet, so say so instead of guessing.
@@ -1230,19 +1536,35 @@ def check_schedule(pages, report):
                          "check knows one range shared by every slot, so update check_schedule with the "
                          "schedule".format(len(times), len(ranges)))
             continue
-        start, end, _ = next(iter(times))
-        if clock(start) is None or clock(end) is None:
+        start, end, zone = next(iter(times))
+        if clock(start) is None or clock(end) is None or zone not in SCHEDULE_ZONES:
             continue
+        label = SCHEDULE_ZONES[zone]
         shown = squash(ranges[0].content())
-        wanted = "{} – {}".format(clock(start), clock(end))
-        label = shown[len(wanted):].strip()
-        if not shown.startswith(wanted + " ") or not re.fullmatch(r"[A-Z]{2,4}", label):
+        wanted = "{} – {} {}".format(clock(start), clock(end), label)
+        if shown != wanted:
             report.error("schedule", at(rel, ranges[0].line),
-                         'the times read "{}", but the slots say data-start="{}" data-end="{}": expected '
-                         '"{} <zone>" (ET, for example)'.format(shown, start, end, wanted))
+                         'the times read "{}", but the slots say data-start="{}" data-end="{}" data-zone="{}": '
+                         'expected "{}"'.format(shown, start, end, zone, wanted))
             continue
         if rel == SCHEDULE_SUMMARY_PAGE:
             summary_slots = ([squash(s.content()) for s in slots], start, end, label)
+
+    if wrong_day:
+        rel, line, written, date, weekday = wrong_day[0]
+        report.warn("schedule", at(rel, line),
+                    '"Next raid" reads "{}", but {} is a {}, not a {}: fix the weekday or the date on both pages '
+                    '(a date with no year is read as the one nearest to today, {}; if that raid is over, set '
+                    '"Next raid" back to "TBD")'.format(written, date.isoformat(), WEEKDAY_NAMES[date.weekday()],
+                                                        WEEKDAY_NAMES[weekday], today.isoformat()),
+                    ["{}:{}: {}".format(r, n, w) for r, n, w, _, _ in wrong_day])
+    if stale:
+        rel, line, written, date = stale[0]
+        report.warn("schedule", at(rel, line),
+                    '"Next raid" still reads "{}", and that date has passed ({}; today is {}, Eastern time): '
+                    'set it back to "TBD" or add data-raids-start, and remove its note, on both pages '
+                    '(README.md -> Editing the raid schedule)'.format(written, date.isoformat(), today.isoformat()),
+                    ["{}:{}: {}".format(r, n, w) for r, n, w, _ in stale])
 
     # The short copy of the schedule ("Tue · Thu · Sun, 9 PM – 12 AM ET.").
     page = pages[SCHEDULE_SUMMARY_PAGE]
@@ -1306,13 +1628,100 @@ def check_reminders(pages, today, report):
 
 
 # ---------------------------------------------------------------------------
+# 11. Page head: canonical, og:url and scripts
+
+# The scripts each page loads, all in <head>, and whether each has defer
+# (AGENTS.md -> Shape, "Scripts per page"). script.js and legacy-links.js run
+# before the first paint, so they have no defer; every other script has it.
+# A new script, or a script on another page, goes in here and in AGENTS.md.
+PAGE_SCRIPTS = {
+    "index.html": [("legacy-links.js", False), ("script.js", False), ("raid-times.js", True),
+                   ("memory-count.js", True)],
+    "about/index.html": [("script.js", False)],
+    "join/index.html": [("script.js", False), ("raid-times.js", True)],
+    "classic/index.html": [("script.js", False), ("gallery.js", True), ("eras.js", True), ("lightbox.js", True)],
+    "forever/index.html": [("script.js", False), ("memory-count.js", True), ("gallery.js", True),
+                           ("lightbox.js", True)],
+    "404.html": [],
+}
+# Wherever these are on a page they load in this order: lightbox.js opens a
+# linked image as soon as it runs, and gallery.js and eras.js have to be
+# listening by then (AGENTS.md -> Gallery, "Load order").
+SCRIPT_ORDER = ["gallery.js", "eras.js", "lightbox.js"]
+
+
+def check_head(pages, report):
+    for rel, page in pages.items():
+        # The page's own address; 404.html's is /404.html (AGENTS.md -> Head
+        # and metadata). lightbox.js builds "Copy link" from the canonical.
+        address = SITE + PAGES[rel]
+        canonical = [n for n in page.nodes
+                     if n.tag == "link" and "canonical" in (n.get("rel") or "").lower().split()]
+        og_url = [n for n in page.nodes if n.tag == "meta" and (n.get("property") or "").lower() == "og:url"]
+        for found, attr, markup in ((canonical, "href", '<link rel="canonical" href="{}">'),
+                                    (og_url, "content", '<meta property="og:url" content="{}">')):
+            name = markup.split(" {}=".format(attr))[0] + ">"
+            if len(found) != 1:
+                report.error("head", at(rel, found[1].line if found else None),
+                             "has {} {} tags; it needs exactly one: {}".format(len(found), name, markup.format(address)))
+            elif found[0].get(attr) != address:
+                report.error("head", at(rel, found[0].line),
+                             '{} is "{}", but this page\'s address is "{}"{}'.format(
+                                 name, found[0].get(attr), address,
+                                 "; Copy link in the viewer shares the canonical"
+                                 if attr == "href" and rel in GALLERY_PAGES else ""))
+
+        wanted = dict(PAGE_SCRIPTS[rel])
+        listed = ", ".join(n + (" (defer)" if d else "") for n, d in PAGE_SCRIPTS[rel]) or "none"
+        seen = []
+        for node in page.nodes:
+            if node.tag != "script":
+                continue
+            name = local_path(node.get("src") or "", page.url)
+            if name is None:
+                continue  # inline, or from another site: check 4 reports it
+            where = at(rel, node.line)
+            if name not in wanted:
+                report.error("head", where,
+                             "loads {}, which isn't one of this page's scripts ({}). If it belongs here, add it "
+                             'to PAGE_SCRIPTS in site-check.py and to "Scripts per page" in AGENTS.md'.format(name, listed))
+                continue
+            if name in seen:
+                report.error("head", where, "loads {} twice".format(name))
+                continue
+            seen.append(name)
+            if not node.closest(lambda a: a.tag == "head"):
+                report.error("head", where, "{} is loaded outside <head>; every script goes in <head>".format(name))
+            if "async" in node.attrs:
+                report.error("head", where, "{} has async, which runs it in no fixed order; use {}".format(
+                    name, "defer" if wanted[name] else "neither async nor defer"))
+            elif wanted[name] and "defer" not in node.attrs:
+                report.error("head", where, "{} needs defer: without it the script runs before the page it "
+                                            "works on has been read".format(name))
+            elif not wanted[name] and "defer" in node.attrs:
+                report.error("head", where, "{} must not have defer: it has to run before the first paint "
+                                            "(AGENTS.md -> Shared header and footer, Old links)".format(name))
+        for name, defer in PAGE_SCRIPTS[rel]:
+            if name not in seen:
+                report.error("head", rel, 'doesn\'t load {}; its <head> needs <script src="/{}"{}></script> '
+                                          "(this page's scripts: {})".format(name, name, " defer" if defer else "", listed))
+        ordered = [name for name in seen if name in SCRIPT_ORDER]
+        if ordered != sorted(ordered, key=SCRIPT_ORDER.index):
+            report.error("head", rel, "loads {}; they must load in the order {}, because lightbox.js opens a "
+                                      "linked image as soon as it runs and the others have to be listening "
+                                      "by then".format(", ".join(ordered), ", ".join(
+                                          n for n in SCRIPT_ORDER if n in ordered)))
+
+
+# ---------------------------------------------------------------------------
 
 def main():
     parser = argparse.ArgumentParser(description="Check the Theramore Guard website before a PR.")
     parser.add_argument("--base", metavar="REF",
                         help="git ref to compare memories with (e.g. origin/main); enables check 6")
     parser.add_argument("--today", metavar="YYYY-MM-DD", type=datetime.date.fromisoformat,
-                        help="pretend today (Eastern) is this date, for the reminders (footer year)")
+                        help="pretend today (Eastern) is this date, for the reminders (the footer year, "
+                             "a one-off Next raid whose date has passed)")
     args = parser.parse_args()
 
     if hasattr(sys.stdout, "reconfigure"):
@@ -1320,6 +1729,7 @@ def main():
     started = time.perf_counter()
     report = Report()
 
+    today = args.today or eastern_today()
     files = Files()
     pages = {}
     for rel in PAGES:
@@ -1342,8 +1752,9 @@ def main():
         report.skip("parity", "run with --base <git ref> (CI does on pull requests)")
     check_meta(files, report)
     check_email(report)
-    check_schedule(pages, report)
-    check_reminders(pages, args.today or eastern_today(), report)
+    check_schedule(pages, today, report)
+    check_reminders(pages, today, report)
+    check_head(pages, report)
 
     report.print(time.perf_counter() - started)
     return 1 if report.count("ERROR") else 0

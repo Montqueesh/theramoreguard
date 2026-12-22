@@ -88,7 +88,7 @@ The site check (see "Before you open a PR") runs both of these checks too.
 | `assets/favicon.ico`, `assets/icons/` | Browser tab and home-screen icons |
 | `assets/fonts/` | The site's fonts (Cinzel for headings, Source Sans 3 for text), hosted here instead of on Google, with their licenses in `OFL.txt`. Only the Latin character set is included, so a character outside it (Cyrillic, say) shows in a system font |
 | `robots.txt`, `sitemap.xml` | For search engines. The sitemap lists the five pages (every page except 404); update a page's `<lastmod>` date when it changes in a way worth re-crawling |
-| `_config.yml` | Keeps `README.md`, `AGENTS.md` and `CNAME` out of the published site (GitHub Pages builds it with Jekyll). Add any new Markdown file to its `exclude` list; nothing else goes in it (AGENTS.md, "Shape") |
+| `_config.yml` | Keeps `README.md`, `AGENTS.md` and `CNAME` out of the published site (GitHub Pages builds it with Jekyll). Add any new Markdown file, or any other file that isn't part of the site, to its one `exclude` list; nothing else goes in it (AGENTS.md, "Shape") |
 | `.gitattributes`, `.editorconfig` | Keep line endings as LF (Unix style) and set indents for editors, so files don't show whole-file changes when edited on Windows |
 | `.github/scripts/site-check.py`, `.github/workflows/site-check.yml` | The site check and the GitHub Actions workflow that runs it on every pull request (see "Before you open a PR"). Not published on the site |
 | `.github/CODEOWNERS` | Makes Montqueesh the code owner: every pull request requests their review, and the guardrails (`.github/`, `_config.yml`, `CNAME`, `AGENTS.md`) are named in it explicitly. Not published on the site |
@@ -139,7 +139,7 @@ Every gallery image gets a link made from its original's filename (the `data-ful
 Opening a link expands the image's era, switches the era filter to it and opens the image in the viewer.
 
 - Links must be unique across the whole page, not just within one folder. If two images would get the same link, or an image's link matches another id on the page (such as an era's `#cataclysm`, or `#forever` on the Forever page), the second one gets no link and the browser console shows an error naming the image. So a screenshot named `forever.png` needs a `data-slug`.
-- To choose a link yourself, add `data-slug` to the `<img>`, for example `data-slug="garrosh-heroic"`.
+- To choose a link yourself, add `data-slug` to the `<img>`, for example `data-slug="garrosh-heroic"`: lowercase letters and digits, with hyphens between words.
 - Filenames are case-sensitive on the live site: `data-full="/assets/MoP/Garrosh.png"` won't find `garrosh.png`, even if it works on your own computer. That goes for `src`, `data-full` and `href`. Links themselves ignore case.
 
 ## Adding a new expansion section
@@ -165,8 +165,8 @@ Classic eras run in real-life order on `/classic/`. The examples below add a mad
 The WoW Forever card on Home (`index.html`, "Where to find us") and the Raiding card on Join (`join/index.html`) list raid nights in Eastern time, in the same `<dl class="facts facts--row schedule">`. That text is what visitors see without JavaScript; with it, `raid-times.js` adds a "Your time" line in the visitor's own time zone (hidden for visitors already on Eastern time). Each raid night is a `<span class="schedule__slot">` with:
 
 - `data-day`: `sun`, `mon`, `tue`, `wed`, `thu`, `fri` or `sat`
-- `data-start` and `data-end`: 24-hour Eastern times, for example `21:00` and `24:00` (24:00 means midnight at the end of the night)
-- `data-zone="America/New_York"`
+- `data-start` and `data-end`: 24-hour Eastern times, for example `21:00` and `24:00` (24:00 means midnight at the end of the night). The end has to be later than the start: a raid that runs past midnight isn't supported yet (AGENTS.md, "Raid schedule")
+- `data-zone="America/New_York"`, which goes with the "ET" after the times
 
 To change the schedule, edit both the attributes and the visible text next to them, so they agree, and make the same change on both pages: the two `<dl>`s must stay identical, line for line. For example, to add Saturday:
 
@@ -178,11 +178,11 @@ The time range below the days (`9:00 PM – 12:00 AM ET`) is shared by all the n
 
 The Join page also has a one-line copy in its "Raids" card, marked `data-schedule-summary` (`Tue · Thu · Sun, 9 PM – 12 AM ET.`). Update it to match: the days as written in the schedule, then the times without `:00`.
 
-The site check compares all of this (the two schedules with each other, the text with the attributes, and the one-line copy with the schedule), so a missed spot fails the check. If nights get different hours, the check's `check_schedule` needs updating too; it says so.
+The site check compares all of this (the two schedules with each other, the text with the attributes, the time zone with its label, and the one-line copy with the schedule), so a missed spot fails the check. If nights get different hours, the check's `check_schedule` needs updating too; it says so.
 
-"Next raid" shows "TBD" until raids have a start date. Then add `data-raids-start="YYYY-MM-DD"` (an Eastern date) to the `<dl class="facts facts--row schedule">` on both pages, and it shows the next raid on or after that date in the visitor's time, or "In progress until ..." during one.
+"Next raid" shows "TBD" until raids have a start date. Then add `data-raids-start="YYYY-MM-DD"` (an Eastern date, written exactly like `2027-01-05`) to the `<dl class="facts facts--row schedule">` on both pages, and it shows the next raid on or after that date in the visitor's time, or "In progress until ..." during one.
 
-For a one-off raid that isn't on a weekly night (a launch raid on a Wednesday, say), leave `data-raids-start` out and write the date and time by hand into `<dd class="facts__value schedule__next">` on both pages, with any detail in a `<dd class="facts__note">` after it. Keep the value plain text: `raid-times.js` puts back the text it found on load, so tags inside it would be lost. Afterwards, set it back to "TBD" or add `data-raids-start`, and remove the note.
+For a one-off raid that isn't on a weekly night (a launch raid on a Wednesday, say), leave `data-raids-start` out and write the date and time by hand into `<dd class="facts__value schedule__next">` on both pages, with any detail in a `<dd class="facts__note">` after it. Keep the value plain text: `raid-times.js` puts back the text it found on load, so tags inside it would be lost. Afterwards, set it back to "TBD" or add `data-raids-start`, and remove the note; the site check prints a WARNING once the written date has passed, and also if the weekday you wrote isn't that date's.
 
 ## Old links
 
@@ -193,7 +193,9 @@ Before the redesign the whole site was one page, so links like `/#about`, `/#wot
 Every page carries a Content Security Policy in a `<meta>` tag at the top of `<head>`. It only allows scripts, styles, images, fonts and requests that come from this site itself, so keep these rules when editing:
 
 - No inline `<script>` blocks, `onclick=` style attributes or `style="..."` attributes. Put scripts in `.js` files and styles in `style.css`.
-- Don't load anything from another site (a CDN, Google Fonts, an embedded video). If you need to, the policy in all six pages has to be changed deliberately.
+- Don't load anything from another site (a CDN, Google Fonts, an embedded video). If you need to, the policy in all six pages has to be changed deliberately, along with the copy of it in the site check (`EXPECTED_CSP` in `.github/scripts/site-check.py`), which fails when a page's policy differs.
+- Write everything a page loads (images, scripts, styles, fonts) as a path starting with `/`, never as a full `https://` address.
+- A link to another site needs `target="_blank" referrerpolicy="no-referrer" rel="noopener noreferrer"`, as the Discord links have: the Privacy section on `/about/` promises that outbound links send no referrer.
 - If something stops working after an edit, open the browser's developer console (F12): blocked items are reported there as "Content Security Policy" errors.
 
 ## Previewing locally
@@ -216,4 +218,4 @@ python3 .github/scripts/site-check.py
 
 Add `--base origin/main` to also check that no memory's shareable link disappears, as GitHub does on pull requests.
 
-It checks the shared header and footer, file paths and their case, every memory and thumbnail, the Content Security Policy rules, shareable links, the sitemap, the raid schedule and more, and prints one line per problem. Fix every ERROR; a WARNING (a very large image, the footer year is behind) is a reminder and doesn't fail. GitHub runs the same check, plus html-validate, on every pull request, so a PR shows a failing "site-check" until it's fixed. Merging into `main` requires that check to pass, so run the site check before you open the PR. AGENTS.md ("Site check") lists everything it covers.
+It checks the shared header and footer, file paths and their case, every memory and thumbnail, the Content Security Policy rules, links to other sites, shareable links, each page's address tags and scripts, the sitemap, the raid schedule and more, and prints one line per problem. Fix every ERROR; a WARNING (a very large image, the footer year is behind, a one-off raid date that has passed or has the wrong weekday, a file at the top of the repository that isn't part of the site) is a reminder and doesn't fail. GitHub runs the same check, plus html-validate, on every pull request, so a PR shows a failing "site-check" until it's fixed. Merging into `main` requires that check to pass, so run the site check before you open the PR. AGENTS.md ("Site check") lists everything it covers.
