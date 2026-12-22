@@ -183,8 +183,30 @@
       if (window.scrollY !== savedScrollY) window.scrollTo({ top: savedScrollY, behavior: "instant" });
     }
     if (opener) opener.focus({ preventScroll: true });
+    // A link to another era has hidden that card (eras.js), so it can't take
+    // focus: the era's heading takes it instead.
+    if (leftByLink && document.activeElement !== opener) focusLinkedSection();
     opener = null;
   });
+
+  // Focus the heading of the gallery section the address names (/classic/#tbc,
+  // in any case, as eras.js reads it), without scrolling. The heading only
+  // takes focus for this, so its tabindex goes again once focus moves on.
+  function focusLinkedSection() {
+    const id = hashSlug();
+    const section = Array.prototype.find.call(document.querySelectorAll(".block"), function (s) {
+      return s.id.toLowerCase() === id;
+    });
+    const heading = section && section.querySelector("h2, h3");
+    if (!heading) return;
+    if (!heading.hasAttribute("tabindex")) {
+      heading.tabIndex = -1;
+      heading.addEventListener("blur", function () {
+        heading.removeAttribute("tabindex");
+      }, { once: true });
+    }
+    heading.focus({ preventScroll: true });
+  }
 
   function show(i) {
     index = i;
