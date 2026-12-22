@@ -38,6 +38,7 @@
   // Below the desktop breakpoint (style.css) the nav sits behind a disclosure
   // button. Tap, click, Enter or Space toggles it; Esc, a click or tap outside
   // the header, or tabbing out of it closes it. Esc puts focus back on the button.
+  // Coming back to the page with Back closes it too.
   function phoneMenu() {
     const button = document.querySelector(".site-header .menu-button");
     const header = button && button.closest(".site-header");
@@ -85,6 +86,12 @@
     // when the window gets narrow again.
     window.addEventListener("resize", function () {
       if (isOpen() && !buttonShown()) setOpen(false);
+    });
+
+    // Back to a page the browser kept as it was left (its back/forward cache)
+    // would show the menu still open over the page.
+    window.addEventListener("pageshow", function (e) {
+      if (e.persisted && isOpen()) setOpen(false);
     });
   }
 
