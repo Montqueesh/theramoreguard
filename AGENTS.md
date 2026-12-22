@@ -19,7 +19,7 @@ Invariants for anyone (human or agent) changing this site. The maintainer guide 
 - The footer's year (`<span class="year">`) is written in the HTML; script.js updates it, but 404 has no scripts. Bump it in all six footers each January; the site check warns when it's behind.
 - The footer links Discord, MoP Logs (Pagle), Privacy (`/about/#privacy`) and Accessibility (`/about/#accessibility`); the last two are plain internal links (no `target` or `rel`). Like the rest of the footer they stay identical in all six pages (site check 1 covers it).
 - Below 1440px the footer keeps 88px free under its links for the fixed Back to top button; if footer links are added, check the button still clears the last one between 1000 and 1439px.
-- The phone nav is a disclosure: `<button class="menu-button" aria-expanded aria-controls="site-nav" hidden>`. script.js unhides it and toggles it (click, Enter/Space; Esc returns focus to the button; a tap outside the header or tabbing out closes it; widening to desktop closes it). Below 1000px the nav folds behind it only under `html.js`, so without JavaScript (and on 404) the nav shows in full.
+- The phone nav is a disclosure: `<button class="menu-button" aria-expanded aria-controls="site-nav" hidden>`. script.js unhides it and toggles it (click, Enter/Space; Esc returns focus to the button; a tap outside the header or tabbing out closes it; widening to desktop closes it; so does coming back to the page with Back, when the browser restores it from its back/forward cache). Below 1000px the nav folds behind it only under `html.js`, so without JavaScript (and on 404) the nav shows in full.
 - script.js is loaded in `<head>` without `defer` so `html.js` is set before first paint (the phone nav and the gallery collapse both depend on it). Other scripts use `defer`, except legacy-links.js (see "Old links").
 - The desktop header needs about 975px on one row (about 1015px before the web fonts load); the Menu breakpoint is 999/1000px. The nav's button says "Discord", not "Join on Discord", to leave room for the Join link (the in-page buttons say "Join us on Discord"). Check those widths if nav items change: a longer nav needs a shorter label or a wider breakpoint, which is seven media queries in style.css.
 
@@ -49,9 +49,9 @@ Invariants for anyone (human or agent) changing this site. The maintainer guide 
 
 ## Old links
 
-- legacy-links.js runs in `<head>` on Home only, without `defer`, and on `hashchange`. It sends `#about` to `/about/`, `#forever` to `/forever/`, and every other hash (era ids, `#memories-block`, image slugs) unchanged to `/classic/#hash`, using `location.replace`.
+- legacy-links.js runs in `<head>` on Home only, without `defer`, and on `hashchange`. It sends `#about` to `/about/`, `#privacy` and `#accessibility` to `/about/#privacy` and `/about/#accessibility`, `#forever` to `/forever/`, and every other hash (era ids, `#memories-block`, image slugs) unchanged to `/classic/#hash`, using `location.replace`.
 - Ids that exist on Home stay on Home; they're listed in `HOME_IDS`, in lowercase. Every id in `index.html` must be in that list, or links to it leave the page.
-- The `HOME_IDS`, `about` and `forever` checks ignore case (`/#NOW` stays on Home, `/#About` goes to `/about/`). Everything else goes to `/classic/` with the hash exactly as written, because ids there are case-sensitive (`#MoP`).
+- The `HOME_IDS`, `about`, `privacy`, `accessibility` and `forever` checks ignore case (`/#NOW` stays on Home, `/#About` goes to `/about/`, `/#Privacy` to `/about/#privacy`). Everything else goes to `/classic/` with the hash exactly as written, because ids there are case-sensitive (`#MoP`).
 
 ## Head and metadata
 

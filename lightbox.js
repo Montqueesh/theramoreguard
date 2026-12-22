@@ -25,6 +25,7 @@
     '<div class="lightbox__stage">' +
     '<div class="lightbox__spinner" aria-hidden="true"></div>' +
     '<img class="lightbox__img" alt="" draggable="false">' +
+    '<p class="lightbox__error">This image could not be loaded.</p>' +
     "</div>" +
     '<div class="lightbox__bar">' +
     '<p class="lightbox__caption"></p>' +
@@ -60,6 +61,8 @@
   let loadToken = 0; // ignores load events from images we've already moved past
   let zoomed = false;
   let copyTimer = 0;
+  let leftByLink = false; // the address moved to something that isn't an image, which closed the viewer
+  let returnHash = ""; // what the address held before the viewer opened, e.g. an era link ("wotlk")
 
   // The full-size original for a gallery image: data-full, else the src.
   function fullSrc(galleryImg) {
@@ -140,29 +143,70 @@
     });
   });
 
-  function open(galleryImg) {
-    if (dialog.open) return;
+  // Point the viewer at a gallery image: the images it browses (the image's
+  // section) and where closing returns to. Gives the image's place among them.
+  function aim(galleryImg) {
     opener = triggerFor(galleryImg);
     const section = galleryImg.closest(".block") || document;
     items = Array.prototype.slice.call(section.querySelectorAll(".memory img"));
     savedScrollY = window.scrollY;
+    return items.indexOf(galleryImg);
+  }
+
+  function open(galleryImg) {
+    if (dialog.open) return;
+    const i = aim(galleryImg);
+    leftByLink = false;
+    // An era link in the address (/classic/#wotlk) comes back on close; an
+    // image link doesn't, since the viewer is what it stood for.
+    returnHash = imageBySlug.has(hashSlug()) ? "" : location.hash.slice(1);
     document.documentElement.classList.add("lightbox-open");
     dialog.showModal();
     closeBtn.focus();
-    show(items.indexOf(galleryImg));
+    show(i);
   }
 
   // Esc (native dialog cancel), the X button and backdrop clicks all end here.
+  // So does an address that stops naming an image (openFromHash): then the
+  // address and the scroll position are already where the visitor went, so
+  // they're left alone.
   dialog.addEventListener("close", function () {
+    // This runs a moment after the viewer closes. If a card was opened in
+    // between, the viewer is in use again and must keep its image.
+    if (dialog.open) return;
     loadToken++;
     setZoom(false);
-    setHash("");
     img.removeAttribute("src");
     document.documentElement.classList.remove("lightbox-open");
-    if (window.scrollY !== savedScrollY) window.scrollTo({ top: savedScrollY, behavior: "instant" });
+    if (!leftByLink) {
+      setHash(returnHash);
+      if (window.scrollY !== savedScrollY) window.scrollTo({ top: savedScrollY, behavior: "instant" });
+    }
     if (opener) opener.focus({ preventScroll: true });
+    // A link to another era has hidden that card (eras.js), so it can't take
+    // focus: the era's heading takes it instead.
+    if (leftByLink && document.activeElement !== opener) focusLinkedSection();
     opener = null;
   });
+
+  // Focus the heading of the gallery section the address names (/classic/#tbc,
+  // in any case, as eras.js reads it), without scrolling. The heading only
+  // takes focus for this, so its tabindex goes again once focus moves on.
+  function focusLinkedSection() {
+    const id = hashSlug();
+    const section = Array.prototype.find.call(document.querySelectorAll(".block"), function (s) {
+      return s.id.toLowerCase() === id;
+    });
+    const heading = section && section.querySelector("h2, h3");
+    if (!heading) return;
+    if (!heading.hasAttribute("tabindex")) {
+      heading.tabIndex = -1;
+      heading.addEventListener("blur", function () {
+        heading.removeAttribute("tabindex");
+      }, { once: true });
+    }
+    heading.focus({ preventScroll: true });
+  }
 
   function show(i) {
     index = i;
@@ -171,7 +215,7 @@
     const token = ++loadToken;
 
     setZoom(false);
-    dialog.classList.remove("is-zoomable");
+    dialog.classList.remove("is-zoomable", "is-error");
     dialog.classList.add("is-loading");
     img.alt = galleryImg.alt;
     caption.textContent = captionEl ? captionEl.textContent.trim() : "";
@@ -191,10 +235,16 @@
       preload(index - 1);
       preload(index + 1);
     };
+    // A failed original: style.css swaps the picture for the message
+    // (.lightbox__error). The status line announces it, so the message itself
+    // isn't a live region. The neighbours may still load.
     img.onerror = function () {
       if (token !== loadToken) return;
       dialog.classList.remove("is-loading");
+      dialog.classList.add("is-error");
       status.textContent = "Image " + (index + 1) + " could not be loaded.";
+      preload(index - 1);
+      preload(index + 1);
     };
     img.src = fullSrc(galleryImg);
   }
@@ -207,27 +257,50 @@
     pre.src = fullSrc(items[i]);
   }
 
-  // The address bar follows the image on screen. replaceState keeps browsing
-  // out of the back-button history and never scrolls the page.
+  // The address bar follows the image on screen, and goes back to what it
+  // held before (an era link, or nothing) when the viewer closes. replaceState
+  // keeps browsing out of the back-button history and never scrolls the page.
   function setHash(slug) {
     history.replaceState(history.state, "", location.pathname + location.search + (slug ? "#" + slug : ""));
   }
 
+  // The address's #link as a slug: decoded, in lowercase. A malformed link
+  // names no image.
+  function hashSlug() {
+    try {
+      return decodeURIComponent(location.hash.slice(1)).toLowerCase();
+    } catch (e) {
+      return "";
+    }
+  }
+
   // Open the image a shared link points at, expanding its section if needed.
   // Section links like #cataclysm don't match an image and scroll as usual.
+  // An open viewer follows the address too (Back, Forward, or a link pasted
+  // into the same tab): another image takes the place of the one on screen,
+  // and an address that names no image closes the viewer.
   function openFromHash() {
-    let slug = "";
-    try {
-      slug = decodeURIComponent(location.hash.slice(1)).toLowerCase();
-    } catch (e) {
+    const target = imageBySlug.get(hashSlug());
+    if (!target) {
+      if (dialog.open) {
+        leftByLink = true;
+        dialog.close();
+      }
       return;
     }
-    const target = imageBySlug.get(slug);
-    if (!target || dialog.open) return;
+    if (dialog.open && target === items[index]) {
+      keepFocusInside(); // following a link can take focus out of the viewer
+      return;
+    }
     const section = target.closest(".block");
     if (section) section.dispatchEvent(new CustomEvent("gallery:expand"));
     target.scrollIntoView({ block: "center", behavior: "instant" });
-    open(target);
+    if (dialog.open) {
+      returnHash = ""; // the address was an image link, as in open()
+      show(aim(target));
+    } else {
+      open(target);
+    }
   }
 
   // Copy link: Clipboard API, then the older copy command, then a prompt.
@@ -308,13 +381,21 @@
 
   // Arrow keys browse; Tab cycles through the viewer's buttons only. Listening
   // on the document keeps this working even if focus has slipped out of the
-  // dialog (a page that loads with an image link can lose it).
+  // dialog (a page that loads with an image link can lose it). An arrow with
+  // Alt, Ctrl or Cmd held is the browser's (Alt+Left is Back), so it's left alone.
   document.addEventListener("keydown", function (e) {
     if (!dialog.open) return;
-    if (e.key === "ArrowLeft") {
+    // A held Enter repeats. The press that opened the viewer would go on to
+    // press Close, which has the focus by then, so repeats do nothing here.
+    if (e.key === "Enter" && e.repeat) {
+      e.preventDefault();
+      return;
+    }
+    const plain = !(e.altKey || e.ctrlKey || e.metaKey);
+    if (e.key === "ArrowLeft" && plain) {
       e.preventDefault();
       go(-1);
-    } else if (e.key === "ArrowRight") {
+    } else if (e.key === "ArrowRight" && plain) {
       e.preventDefault();
       go(1);
     } else if (e.key === "Tab") {

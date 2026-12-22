@@ -22,13 +22,10 @@
         return res.text();
       }).then(function (html) {
         const doc = new DOMParser().parseFromString(html, "text/html");
-        const blocks = doc.querySelectorAll("main .block");
-        if (!blocks.length) throw new Error(url + " has no gallery");
-        let n = 0;
-        blocks.forEach(function (block) {
-          n += block.querySelectorAll(".memory").length;
-        });
-        return n;
+        if (!doc.querySelector("main .block")) throw new Error(url + " has no gallery");
+        // One query for the whole page, so each memory counts once even if
+        // gallery sections were ever nested.
+        return doc.querySelectorAll("main .block .memory").length;
       }));
     }
     return counts.get(url);
