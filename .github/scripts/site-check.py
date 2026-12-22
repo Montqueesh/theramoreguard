@@ -19,11 +19,12 @@ Checks (AGENTS.md has the rules behind them):
      on*= handlers, the one expected Content-Security-Policy on every page,
      nothing loaded from another origin (src, srcset, <link>, CSS url() and
      @import), and no-referrer attributes on every link to another site
-  5. Links and ids: unique shareable slugs, internal #links resolve,
-     legacy-links.js targets and HOME_IDS
+  5. Links and ids: unique shareable slugs, data-slug in link form, internal
+     #links resolve, legacy-links.js targets and HOME_IDS
   6. Memory parity with --base: no memory's shareable link disappears
-  7. sitemap.xml, site.webmanifest, robots.txt and _config.yml (only the
-     exclude list, covering CNAME and every Markdown file)
+  7. sitemap.xml, site.webmanifest, robots.txt and _config.yml (only one
+     exclude list, covering CNAME and every Markdown file); warns about a
+     top-level file or folder that isn't part of the site
   8. No email addresses in tracked files
   9. Raid schedule: the same on Home and /join/, its text agrees with its
      data attributes (days, times, time zone), every part raid-times.js
@@ -78,6 +79,13 @@ SITEMAP_URLS = [SITE + url for rel, url in PAGES.items() if rel != NOT_FOUND]
 # both of these pages and must be the same on each.
 SCHEDULE_PAGES = ["index.html", "join/index.html"]
 SCHEDULE_SUMMARY_PAGE = "join/index.html"   # has the short copy, [data-schedule-summary]
+# Top-level files and folders that are the site, besides the pages (PAGES) and
+# their scripts (PAGE_SCRIPTS): AGENTS.md -> Shape. Anything else at the top of
+# the repo that GitHub Pages would publish gets a WARNING in check 7.
+SITE_TOP_LEVEL = {"assets", "style.css", "site.webmanifest", "robots.txt", "sitemap.xml"}
+# Old one-page links that legacy-links.js sends to the same id on /about/
+# ("/about/#" + id, lowercased first).
+LEGACY_ABOUT_IDS = ("privacy", "accessibility")
 
 THUMB_BOX = (800, 450)          # thumbnails just cover this box (AGENTS.md -> Gallery)
 ORIGINAL_WARN = 3 * 1024 * 1024  # 3 MB
@@ -478,6 +486,9 @@ class Files:
 
 # ---------------------------------------------------------------------------
 # Shareable links (lightbox.js)
+
+SLUG_FORM = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")   # what a filename's slug looks like
+
 
 def full_src(img):
     return img.get("data-full") or img.get("src") or ""
@@ -999,6 +1010,13 @@ def check_links(pages, files, report):
                 report.error("links", at(rel, line), 'duplicate id="{}" (also on line {})'.format(ident, seen[ident]))
             else:
                 seen[ident] = line
+        # lightbox.js uses a data-slug as written (trimmed, lowercased), so
+        # it has to be in link form already.
+        for node in page.nodes:
+            if "data-slug" in node.attrs and not SLUG_FORM.fullmatch(node.get("data-slug")):
+                report.error("links", at(rel, node.line),
+                             'data-slug="{}" isn\'t in link form: lowercase letters and digits, with single '
+                             'hyphens between words (data-slug="garrosh-heroic")'.format(node.get("data-slug")))
     for rel in GALLERY_PAGES:
         slugs[rel] = page_slugs(pages[rel], report)
 
@@ -1009,7 +1027,7 @@ def check_links(pages, files, report):
                      'shareable link "#{}" ({}) is also used on /classic/ by {}; give one a data-slug'.format(
                          slug, full_src(img), full_src(slugs[GALLERY_PAGES[0]][slug])))
 
-    _, home_ids, targets = legacy_rules()
+    legacy_js, home_ids, targets = legacy_rules()
     home_ids = home_ids or []
 
     def found_on(rel, frag):
@@ -1034,6 +1052,10 @@ def check_links(pages, files, report):
                 return "no id on Home (it's in HOME_IDS, so the link stays on Home)"
             if low in ("about", "forever"):
                 return None
+            if low in LEGACY_ABOUT_IDS:
+                if found_on("about/index.html", low):
+                    return None
+                return "legacy-links.js sends it to /about/#{}, which doesn't exist".format(low)
             if found_on("classic/index.html", frag):
                 return None
             return "no such id on Home, and legacy-links.js sends it to /classic/#{}, which doesn't exist either".format(frag)
@@ -1069,6 +1091,15 @@ def check_links(pages, files, report):
     for url in ("/about/", "/forever/", "/classic/"):
         if url not in targets:
             report.error("links", "legacy-links.js", 'no longer sends old links to "{}"'.format(url))
+    about_ids = {ident for ident, _ in pages["about/index.html"].ids()}
+    about_rule = re.search(r"\"/about/#\"\s*\+", legacy_js)
+    for ident in LEGACY_ABOUT_IDS:
+        if not about_rule or '"{}"'.format(ident) not in legacy_js:
+            report.error("links", "legacy-links.js",
+                         'no longer sends the old link /#{0} to "/about/#{0}"'.format(ident))
+        if ident not in about_ids:
+            report.error("links", "about/index.html",
+                         'has no id="{0}", but legacy-links.js sends the old link /#{0} to /about/#{0}'.format(ident))
     page_ids = {}
     for ident, line in pages["index.html"].ids():
         page_ids.setdefault(ident.lower(), line)
@@ -1175,12 +1206,17 @@ def check_jekyll_config(files, report):
     except OSError:
         report.error("meta", "_config.yml", "is missing; without it GitHub Pages publishes AGENTS.md and README.md")
         return
-    exclude, in_list = [], False
+    exclude, in_list, keys = [], False, 0
     for number, line in enumerate(lines, 1):
         stripped = line.strip()
         if not stripped or stripped.startswith("#"):
             continue
         if line == "exclude:":
+            keys += 1
+            if keys > 1:
+                report.error("meta", at("_config.yml", number),
+                             "a second exclude: key; YAML keeps only the last one, so the list above it would "
+                             "stop being excluded. Put every entry in one list")
             in_list = True
             continue
         item = re.fullmatch(r"\s+-\s+(\S+)", line)
@@ -1197,6 +1233,27 @@ def check_jekyll_config(files, report):
             continue
         if not any(rel == e.rstrip("/") or rel.startswith(e.rstrip("/") + "/") for e in exclude):
             report.error("meta", rel, "this Markdown file would be published on the site; add it to exclude in _config.yml")
+
+    # Anything else at the top of the repo that would be published and isn't
+    # part of the site (NOTES.txt, docs/). Jekyll leaves out names starting
+    # with a dot or an underscore, and whatever exclude lists.
+    known = SITE_TOP_LEVEL | {rel.split("/")[0] for rel in PAGES}
+    known |= {name for scripts in PAGE_SCRIPTS.values() for name, _ in scripts}
+    left_out = {e.rstrip("/") for e in exclude}
+    top = {}
+    for rel in files.all:
+        name = rel.split("/")[0]
+        top[name] = top.get(name, False) or "/" in rel
+    for name, folder in sorted(top.items()):
+        if name in known or name in left_out or name.startswith((".", "_", "#", "~")):
+            continue
+        if not folder and name.lower().endswith(MARKDOWN_EXTS):
+            continue  # the ERROR above
+        report.warn("meta", name + ("/" if folder else ""),
+                    "this {} at the top of the repo would be published at {}/{}{}, but it isn't one of the "
+                    "site's files (AGENTS.md -> Shape). If it isn't part of the site, keep it out of the repo or "
+                    "add it to exclude in _config.yml; if it is, add it to SITE_TOP_LEVEL in site-check.py".format(
+                        "folder" if folder else "file", SITE, urllib.parse.quote(name), "/" if folder else ""))
 
 
 # ---------------------------------------------------------------------------

@@ -88,7 +88,7 @@ The site check (see "Before you open a PR") runs both of these checks too.
 | `assets/favicon.ico`, `assets/icons/` | Browser tab and home-screen icons |
 | `assets/fonts/` | The site's fonts (Cinzel for headings, Source Sans 3 for text), hosted here instead of on Google, with their licenses in `OFL.txt`. Only the Latin character set is included, so a character outside it (Cyrillic, say) shows in a system font |
 | `robots.txt`, `sitemap.xml` | For search engines. The sitemap lists the five pages (every page except 404); update a page's `<lastmod>` date when it changes in a way worth re-crawling |
-| `_config.yml` | Keeps `README.md`, `AGENTS.md` and `CNAME` out of the published site (GitHub Pages builds it with Jekyll). Add any new Markdown file to its `exclude` list; nothing else goes in it (AGENTS.md, "Shape") |
+| `_config.yml` | Keeps `README.md`, `AGENTS.md` and `CNAME` out of the published site (GitHub Pages builds it with Jekyll). Add any new Markdown file, or any other file that isn't part of the site, to its one `exclude` list; nothing else goes in it (AGENTS.md, "Shape") |
 | `.gitattributes`, `.editorconfig` | Keep line endings as LF (Unix style) and set indents for editors, so files don't show whole-file changes when edited on Windows |
 | `.github/scripts/site-check.py`, `.github/workflows/site-check.yml` | The site check and the GitHub Actions workflow that runs it on every pull request (see "Before you open a PR"). Not published on the site |
 | `.github/CODEOWNERS` | Makes Montqueesh the code owner: every pull request requests their review, and the guardrails (`.github/`, `_config.yml`, `CNAME`, `AGENTS.md`) are named in it explicitly. Not published on the site |
@@ -139,7 +139,7 @@ Every gallery image gets a link made from its original's filename (the `data-ful
 Opening a link expands the image's era, switches the era filter to it and opens the image in the viewer.
 
 - Links must be unique across the whole page, not just within one folder. If two images would get the same link, or an image's link matches another id on the page (such as an era's `#cataclysm`, or `#forever` on the Forever page), the second one gets no link and the browser console shows an error naming the image. So a screenshot named `forever.png` needs a `data-slug`.
-- To choose a link yourself, add `data-slug` to the `<img>`, for example `data-slug="garrosh-heroic"`.
+- To choose a link yourself, add `data-slug` to the `<img>`, for example `data-slug="garrosh-heroic"`: lowercase letters and digits, with hyphens between words.
 - Filenames are case-sensitive on the live site: `data-full="/assets/MoP/Garrosh.png"` won't find `garrosh.png`, even if it works on your own computer. That goes for `src`, `data-full` and `href`. Links themselves ignore case.
 
 ## Adding a new expansion section
@@ -218,4 +218,4 @@ python3 .github/scripts/site-check.py
 
 Add `--base origin/main` to also check that no memory's shareable link disappears, as GitHub does on pull requests.
 
-It checks the shared header and footer, file paths and their case, every memory and thumbnail, the Content Security Policy rules, links to other sites, shareable links, each page's address tags and scripts, the sitemap, the raid schedule and more, and prints one line per problem. Fix every ERROR; a WARNING (a very large image, the footer year is behind, a one-off raid date that has passed) is a reminder and doesn't fail. GitHub runs the same check, plus html-validate, on every pull request, so a PR shows a failing "site-check" until it's fixed. Merging into `main` requires that check to pass, so run the site check before you open the PR. AGENTS.md ("Site check") lists everything it covers.
+It checks the shared header and footer, file paths and their case, every memory and thumbnail, the Content Security Policy rules, links to other sites, shareable links, each page's address tags and scripts, the sitemap, the raid schedule and more, and prints one line per problem. Fix every ERROR; a WARNING (a very large image, the footer year is behind, a one-off raid date that has passed, a file at the top of the repository that isn't part of the site) is a reminder and doesn't fail. GitHub runs the same check, plus html-validate, on every pull request, so a PR shows a failing "site-check" until it's fixed. Merging into `main` requires that check to pass, so run the site check before you open the PR. AGENTS.md ("Site check") lists everything it covers.
