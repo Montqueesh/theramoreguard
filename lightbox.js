@@ -359,7 +359,8 @@
 
   // Arrow keys browse; Tab cycles through the viewer's buttons only. Listening
   // on the document keeps this working even if focus has slipped out of the
-  // dialog (a page that loads with an image link can lose it).
+  // dialog (a page that loads with an image link can lose it). An arrow with
+  // Alt, Ctrl or Cmd held is the browser's (Alt+Left is Back), so it's left alone.
   document.addEventListener("keydown", function (e) {
     if (!dialog.open) return;
     // A held Enter repeats. The press that opened the viewer would go on to
@@ -368,10 +369,11 @@
       e.preventDefault();
       return;
     }
-    if (e.key === "ArrowLeft") {
+    const plain = !(e.altKey || e.ctrlKey || e.metaKey);
+    if (e.key === "ArrowLeft" && plain) {
       e.preventDefault();
       go(-1);
-    } else if (e.key === "ArrowRight") {
+    } else if (e.key === "ArrowRight" && plain) {
       e.preventDefault();
       go(1);
     } else if (e.key === "Tab") {
