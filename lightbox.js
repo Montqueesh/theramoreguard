@@ -60,6 +60,7 @@
   let loadToken = 0; // ignores load events from images we've already moved past
   let zoomed = false;
   let copyTimer = 0;
+  let leftByLink = false; // the address moved to something that isn't an image, which closed the viewer
 
   // The full-size original for a gallery image: data-full, else the src.
   function fullSrc(galleryImg) {
@@ -140,26 +141,39 @@
     });
   });
 
-  function open(galleryImg) {
-    if (dialog.open) return;
+  // Point the viewer at a gallery image: the images it browses (the image's
+  // section) and where closing returns to. Gives the image's place among them.
+  function aim(galleryImg) {
     opener = triggerFor(galleryImg);
     const section = galleryImg.closest(".block") || document;
     items = Array.prototype.slice.call(section.querySelectorAll(".memory img"));
     savedScrollY = window.scrollY;
+    return items.indexOf(galleryImg);
+  }
+
+  function open(galleryImg) {
+    if (dialog.open) return;
+    const i = aim(galleryImg);
+    leftByLink = false;
     document.documentElement.classList.add("lightbox-open");
     dialog.showModal();
     closeBtn.focus();
-    show(items.indexOf(galleryImg));
+    show(i);
   }
 
   // Esc (native dialog cancel), the X button and backdrop clicks all end here.
+  // So does an address that stops naming an image (openFromHash): then the
+  // address and the scroll position are already where the visitor went, so
+  // they're left alone.
   dialog.addEventListener("close", function () {
     loadToken++;
     setZoom(false);
-    setHash("");
     img.removeAttribute("src");
     document.documentElement.classList.remove("lightbox-open");
-    if (window.scrollY !== savedScrollY) window.scrollTo({ top: savedScrollY, behavior: "instant" });
+    if (!leftByLink) {
+      setHash("");
+      if (window.scrollY !== savedScrollY) window.scrollTo({ top: savedScrollY, behavior: "instant" });
+    }
     if (opener) opener.focus({ preventScroll: true });
     opener = null;
   });
@@ -215,19 +229,33 @@
 
   // Open the image a shared link points at, expanding its section if needed.
   // Section links like #cataclysm don't match an image and scroll as usual.
+  // An open viewer follows the address too (Back, Forward, or a link pasted
+  // into the same tab): another image takes the place of the one on screen,
+  // and an address that names no image closes the viewer.
   function openFromHash() {
     let slug = "";
     try {
       slug = decodeURIComponent(location.hash.slice(1)).toLowerCase();
     } catch (e) {
-      return;
+      // A malformed link names no image.
     }
     const target = imageBySlug.get(slug);
-    if (!target || dialog.open) return;
+    if (!target) {
+      if (dialog.open) {
+        leftByLink = true;
+        dialog.close();
+      }
+      return;
+    }
+    if (dialog.open && target === items[index]) {
+      keepFocusInside(); // following a link can take focus out of the viewer
+      return;
+    }
     const section = target.closest(".block");
     if (section) section.dispatchEvent(new CustomEvent("gallery:expand"));
     target.scrollIntoView({ block: "center", behavior: "instant" });
-    open(target);
+    if (dialog.open) show(aim(target));
+    else open(target);
   }
 
   // Copy link: Clipboard API, then the older copy command, then a prompt.
