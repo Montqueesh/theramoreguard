@@ -30,6 +30,8 @@ Checks (AGENTS.md has the rules behind them):
      needs is there, data-raids-start is a real date, and /join/'s short copy
      agrees with it; warns when a hand-written "Next raid" date has passed
  10. Reminders: the footer year
+ 11. Page head: canonical and og:url are the page's own address, and each
+     page loads exactly its own scripts, in <head>, with defer where expected
 A past data-raids-start is fine: raid-times.js only ever shows raids that
 haven't ended, so it can't show a stale date.
 """
@@ -92,6 +94,7 @@ CHECKS = [
     ("email", "8. No email addresses"),
     ("schedule", "9. Raid schedule"),
     ("reminders", "10. Reminders"),
+    ("head", "11. Page head: canonical, og:url and scripts"),
 ]
 
 
@@ -1551,6 +1554,92 @@ def check_reminders(pages, today, report):
 
 
 # ---------------------------------------------------------------------------
+# 11. Page head: canonical, og:url and scripts
+
+# The scripts each page loads, all in <head>, and whether each has defer
+# (AGENTS.md -> Shape, "Scripts per page"). script.js and legacy-links.js run
+# before the first paint, so they have no defer; every other script has it.
+# A new script, or a script on another page, goes in here and in AGENTS.md.
+PAGE_SCRIPTS = {
+    "index.html": [("legacy-links.js", False), ("script.js", False), ("raid-times.js", True),
+                   ("memory-count.js", True)],
+    "about/index.html": [("script.js", False)],
+    "join/index.html": [("script.js", False), ("raid-times.js", True)],
+    "classic/index.html": [("script.js", False), ("gallery.js", True), ("eras.js", True), ("lightbox.js", True)],
+    "forever/index.html": [("script.js", False), ("memory-count.js", True), ("gallery.js", True),
+                           ("lightbox.js", True)],
+    "404.html": [],
+}
+# Wherever these are on a page they load in this order: lightbox.js opens a
+# linked image as soon as it runs, and gallery.js and eras.js have to be
+# listening by then (AGENTS.md -> Gallery, "Load order").
+SCRIPT_ORDER = ["gallery.js", "eras.js", "lightbox.js"]
+
+
+def check_head(pages, report):
+    for rel, page in pages.items():
+        # The page's own address; 404.html's is /404.html (AGENTS.md -> Head
+        # and metadata). lightbox.js builds "Copy link" from the canonical.
+        address = SITE + PAGES[rel]
+        canonical = [n for n in page.nodes
+                     if n.tag == "link" and "canonical" in (n.get("rel") or "").lower().split()]
+        og_url = [n for n in page.nodes if n.tag == "meta" and (n.get("property") or "").lower() == "og:url"]
+        for found, attr, markup in ((canonical, "href", '<link rel="canonical" href="{}">'),
+                                    (og_url, "content", '<meta property="og:url" content="{}">')):
+            name = markup.split(" {}=".format(attr))[0] + ">"
+            if len(found) != 1:
+                report.error("head", at(rel, found[1].line if found else None),
+                             "has {} {} tags; it needs exactly one: {}".format(len(found), name, markup.format(address)))
+            elif found[0].get(attr) != address:
+                report.error("head", at(rel, found[0].line),
+                             '{} is "{}", but this page\'s address is "{}"{}'.format(
+                                 name, found[0].get(attr), address,
+                                 "; Copy link in the viewer shares the canonical"
+                                 if attr == "href" and rel in GALLERY_PAGES else ""))
+
+        wanted = dict(PAGE_SCRIPTS[rel])
+        listed = ", ".join(n + (" (defer)" if d else "") for n, d in PAGE_SCRIPTS[rel]) or "none"
+        seen = []
+        for node in page.nodes:
+            if node.tag != "script":
+                continue
+            name = local_path(node.get("src") or "", page.url)
+            if name is None:
+                continue  # inline, or from another site: check 4 reports it
+            where = at(rel, node.line)
+            if name not in wanted:
+                report.error("head", where,
+                             "loads {}, which isn't one of this page's scripts ({}). If it belongs here, add it "
+                             'to PAGE_SCRIPTS in site-check.py and to "Scripts per page" in AGENTS.md'.format(name, listed))
+                continue
+            if name in seen:
+                report.error("head", where, "loads {} twice".format(name))
+                continue
+            seen.append(name)
+            if not node.closest(lambda a: a.tag == "head"):
+                report.error("head", where, "{} is loaded outside <head>; every script goes in <head>".format(name))
+            if "async" in node.attrs:
+                report.error("head", where, "{} has async, which runs it in no fixed order; use {}".format(
+                    name, "defer" if wanted[name] else "neither async nor defer"))
+            elif wanted[name] and "defer" not in node.attrs:
+                report.error("head", where, "{} needs defer: without it the script runs before the page it "
+                                            "works on has been read".format(name))
+            elif not wanted[name] and "defer" in node.attrs:
+                report.error("head", where, "{} must not have defer: it has to run before the first paint "
+                                            "(AGENTS.md -> Shared header and footer, Old links)".format(name))
+        for name, defer in PAGE_SCRIPTS[rel]:
+            if name not in seen:
+                report.error("head", rel, 'doesn\'t load {}; its <head> needs <script src="/{}"{}></script> '
+                                          "(this page's scripts: {})".format(name, name, " defer" if defer else "", listed))
+        ordered = [name for name in seen if name in SCRIPT_ORDER]
+        if ordered != sorted(ordered, key=SCRIPT_ORDER.index):
+            report.error("head", rel, "loads {}; they must load in the order {}, because lightbox.js opens a "
+                                      "linked image as soon as it runs and the others have to be listening "
+                                      "by then".format(", ".join(ordered), ", ".join(
+                                          n for n in SCRIPT_ORDER if n in ordered)))
+
+
+# ---------------------------------------------------------------------------
 
 def main():
     parser = argparse.ArgumentParser(description="Check the Theramore Guard website before a PR.")
@@ -1591,6 +1680,7 @@ def main():
     check_email(report)
     check_schedule(pages, today, report)
     check_reminders(pages, today, report)
+    check_head(pages, report)
 
     report.print(time.perf_counter() - started)
     return 1 if report.count("ERROR") else 0
