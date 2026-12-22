@@ -171,6 +171,9 @@
   // address and the scroll position are already where the visitor went, so
   // they're left alone.
   dialog.addEventListener("close", function () {
+    // This runs a moment after the viewer closes. If a card was opened in
+    // between, the viewer is in use again and must keep its image.
+    if (dialog.open) return;
     loadToken++;
     setZoom(false);
     img.removeAttribute("src");
