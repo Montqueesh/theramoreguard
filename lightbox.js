@@ -61,6 +61,7 @@
   let zoomed = false;
   let copyTimer = 0;
   let leftByLink = false; // the address moved to something that isn't an image, which closed the viewer
+  let returnHash = ""; // what the address held before the viewer opened, e.g. an era link ("wotlk")
 
   // The full-size original for a gallery image: data-full, else the src.
   function fullSrc(galleryImg) {
@@ -155,6 +156,9 @@
     if (dialog.open) return;
     const i = aim(galleryImg);
     leftByLink = false;
+    // An era link in the address (/classic/#wotlk) comes back on close; an
+    // image link doesn't, since the viewer is what it stood for.
+    returnHash = imageBySlug.has(hashSlug()) ? "" : location.hash.slice(1);
     document.documentElement.classList.add("lightbox-open");
     dialog.showModal();
     closeBtn.focus();
@@ -171,7 +175,7 @@
     img.removeAttribute("src");
     document.documentElement.classList.remove("lightbox-open");
     if (!leftByLink) {
-      setHash("");
+      setHash(returnHash);
       if (window.scrollY !== savedScrollY) window.scrollTo({ top: savedScrollY, behavior: "instant" });
     }
     if (opener) opener.focus({ preventScroll: true });
@@ -221,10 +225,21 @@
     pre.src = fullSrc(items[i]);
   }
 
-  // The address bar follows the image on screen. replaceState keeps browsing
-  // out of the back-button history and never scrolls the page.
+  // The address bar follows the image on screen, and goes back to what it
+  // held before (an era link, or nothing) when the viewer closes. replaceState
+  // keeps browsing out of the back-button history and never scrolls the page.
   function setHash(slug) {
     history.replaceState(history.state, "", location.pathname + location.search + (slug ? "#" + slug : ""));
+  }
+
+  // The address's #link as a slug: decoded, in lowercase. A malformed link
+  // names no image.
+  function hashSlug() {
+    try {
+      return decodeURIComponent(location.hash.slice(1)).toLowerCase();
+    } catch (e) {
+      return "";
+    }
   }
 
   // Open the image a shared link points at, expanding its section if needed.
@@ -233,13 +248,7 @@
   // into the same tab): another image takes the place of the one on screen,
   // and an address that names no image closes the viewer.
   function openFromHash() {
-    let slug = "";
-    try {
-      slug = decodeURIComponent(location.hash.slice(1)).toLowerCase();
-    } catch (e) {
-      // A malformed link names no image.
-    }
-    const target = imageBySlug.get(slug);
+    const target = imageBySlug.get(hashSlug());
     if (!target) {
       if (dialog.open) {
         leftByLink = true;
@@ -254,8 +263,12 @@
     const section = target.closest(".block");
     if (section) section.dispatchEvent(new CustomEvent("gallery:expand"));
     target.scrollIntoView({ block: "center", behavior: "instant" });
-    if (dialog.open) show(aim(target));
-    else open(target);
+    if (dialog.open) {
+      returnHash = ""; // the address was an image link, as in open()
+      show(aim(target));
+    } else {
+      open(target);
+    }
   }
 
   // Copy link: Clipboard API, then the older copy command, then a prompt.

@@ -83,11 +83,11 @@
     });
   });
 
-  // An era link (/classic/#wotlk or #MoP; any case) picks that era.
+  // An era link (/classic/#wotlk or #MoP; any case) picks that era. No link
+  // at all (Back from an era link to /classic/) shows every era again.
   function fromHash() {
     const id = location.hash.slice(1).toLowerCase();
-    if (!id) return;
-    if (id === "memories-block") {
+    if (!id || id === "memories-block") {
       select(null, false);
       return;
     }
