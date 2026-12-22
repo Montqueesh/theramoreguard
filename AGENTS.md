@@ -49,9 +49,9 @@ Invariants for anyone (human or agent) changing this site. The maintainer guide 
 
 ## Old links
 
-- legacy-links.js runs in `<head>` on Home only, without `defer`, and on `hashchange`. It sends `#about` to `/about/`, `#forever` to `/forever/`, and every other hash (era ids, `#memories-block`, image slugs) unchanged to `/classic/#hash`, using `location.replace`.
+- legacy-links.js runs in `<head>` on Home only, without `defer`, and on `hashchange`. It sends `#about` to `/about/`, `#privacy` and `#accessibility` to `/about/#privacy` and `/about/#accessibility`, `#forever` to `/forever/`, and every other hash (era ids, `#memories-block`, image slugs) unchanged to `/classic/#hash`, using `location.replace`.
 - Ids that exist on Home stay on Home; they're listed in `HOME_IDS`, in lowercase. Every id in `index.html` must be in that list, or links to it leave the page.
-- The `HOME_IDS`, `about` and `forever` checks ignore case (`/#NOW` stays on Home, `/#About` goes to `/about/`). Everything else goes to `/classic/` with the hash exactly as written, because ids there are case-sensitive (`#MoP`).
+- The `HOME_IDS`, `about`, `privacy`, `accessibility` and `forever` checks ignore case (`/#NOW` stays on Home, `/#About` goes to `/about/`, `/#Privacy` to `/about/#privacy`). Everything else goes to `/classic/` with the hash exactly as written, because ids there are case-sensitive (`#MoP`).
 
 ## Head and metadata
 

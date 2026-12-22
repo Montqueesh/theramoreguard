@@ -186,7 +186,7 @@ For a one-off raid that isn't on a weekly night (a launch raid on a Wednesday, s
 
 ## Old links
 
-Before the redesign the whole site was one page, so links like `/#about`, `/#wotlk` or `/#yogg` are still out there. `legacy-links.js` (on Home only) sends them on: `#about` to `/about/`, `#forever` to `/forever/`, and anything else (era and image links) to the same `#` on `/classic/`. Links to ids that exist on Home, such as `#now`, stay on Home; those ids are listed in lowercase in `HOME_IDS` at the top of the script, so add an id there if you add one to `index.html`. Those checks ignore upper and lower case (`/#NOW` stays on Home, `/#About` goes to `/about/`), but a link sent on to `/classic/` keeps its case, because ids there are case-sensitive (`#MoP`).
+Before the redesign the whole site was one page, so links like `/#about`, `/#wotlk` or `/#yogg` are still out there. `legacy-links.js` (on Home only) sends them on: `#about` to `/about/`, `#privacy` and `#accessibility` to those sections of `/about/`, `#forever` to `/forever/`, and anything else (era and image links) to the same `#` on `/classic/`. Links to ids that exist on Home, such as `#now`, stay on Home; those ids are listed in lowercase in `HOME_IDS` at the top of the script, so add an id there if you add one to `index.html`. Those checks ignore upper and lower case (`/#NOW` stays on Home, `/#About` goes to `/about/`), but a link sent on to `/classic/` keeps its case, because ids there are case-sensitive (`#MoP`).
 
 ## Content Security Policy
 

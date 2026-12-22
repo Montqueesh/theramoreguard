@@ -5,10 +5,12 @@
 // sent on before the home page paints. location.replace keeps Back sane:
 // the old address doesn't stay in the history.
 //   #about                 -> /about/
+//   #privacy, #accessibility -> /about/#privacy, /about/#accessibility
 //   #forever               -> /forever/
 //   #memories-block, era ids and anything else (image links) -> /classic/#same
 //   ids that exist on the home page (HOME_IDS) stay here.
-// Those three checks ignore case (/#NOW stays, /#About goes to /about/).
+// Those checks ignore case (/#NOW stays, /#About goes to /about/, /#Privacy
+// to /about/#privacy).
 (function () {
   "use strict";
 
@@ -22,6 +24,7 @@
     const id = hash.slice(1).toLowerCase();
     if (!id || HOME_IDS.indexOf(id) !== -1) return null;
     if (id === "about") return "/about/";
+    if (id === "privacy" || id === "accessibility") return "/about/#" + id;
     if (id === "forever") return "/forever/";
     // The hash goes on unchanged: ids are case-sensitive (#MoP).
     return "/classic/" + hash;
