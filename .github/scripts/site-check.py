@@ -15,8 +15,10 @@ Checks (AGENTS.md has the rules behind them):
      page links resolve to a file with exact case
   3. Gallery memories and Home's archive cards: alt, lazy loading, thumbnail
      path and size, width/height, orphan thumbnails; big-file warnings
-  4. CSP hygiene: no inline scripts or styles, no on*= handlers, one identical
-     Content-Security-Policy on every page
+  4. CSP, other origins and outbound links: no inline scripts or styles, no
+     on*= handlers, the one expected Content-Security-Policy on every page,
+     nothing loaded from another origin (src, srcset, <link>, CSS url() and
+     @import), and no-referrer attributes on every link to another site
   5. Links and ids: unique shareable slugs, internal #links resolve,
      legacy-links.js targets and HOME_IDS
   6. Memory parity with --base: no memory's shareable link disappears
@@ -48,6 +50,15 @@ from html.parser import HTMLParser
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SITE = "https://www.theramoreguard.com"
+# The site's own domain. Only SITE itself is the pages' origin; the apex and
+# http:// forms redirect to it, so a link to any of them is an internal link.
+OWN_HOSTS = ("www.theramoreguard.com", "theramoreguard.com")
+# The policy every page carries, word for word (AGENTS.md -> Content Security
+# Policy). Changing it is deliberate: change all six pages, this string and
+# AGENTS.md together.
+EXPECTED_CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+                "font-src 'self'; connect-src 'self'; manifest-src 'self'; object-src 'none'; "
+                "base-uri 'self'; form-action 'none'; upgrade-insecure-requests")
 
 # Page file -> the address it's served at.
 PAGES = {
@@ -74,7 +85,7 @@ CHECKS = [
     ("sync", "1. Header/footer sync and aria-current"),
     ("paths", "2. Local paths (exact case)"),
     ("gallery", "3. Gallery memories and thumbnails"),
-    ("csp", "4. CSP hygiene"),
+    ("csp", "4. CSP, other origins and outbound links"),
     ("links", "5. Shareable links, internal #links and old links"),
     ("parity", "6. Memory parity with the base branch"),
     ("meta", "7. sitemap.xml, site.webmanifest, robots.txt, _config.yml"),
@@ -334,19 +345,53 @@ def kb(n):
 # URLs
 
 SCHEME = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
+CSS_URL = re.compile(r"url\(\s*(['\"]?)(.*?)\1\s*\)")
+CSS_IMPORT = re.compile(r"@import\s+(['\"])(.*?)\1")   # @import "..." with no url()
+
+
+def split_address(url):
+    """urlsplit() of a full http(s) or //host address, or None for anything
+    else. Browsers read a backslash in these as a slash."""
+    url = (url or "").strip().replace("\\", "/")
+    if url.startswith("//"):
+        url = "https:" + url
+    elif not SCHEME.match(url):
+        return None
+    try:
+        parts = urllib.parse.urlsplit(url)
+        parts.hostname
+    except ValueError:
+        return None
+    return parts if parts.scheme.lower() in ("http", "https") else None
+
+
+def url_kind(url):
+    """How a URL written in a page relates to this site:
+      "local"     a path, ?query or #fragment (no scheme, no host)
+      "own"       a full address on the site's own domain: http or https,
+                  www or apex, or //host
+      "external"  an http(s) or //host address anywhere else
+      "other"     any other scheme (mailto:, data:, javascript:)"""
+    url = (url or "").strip()
+    if not SCHEME.match(url) and not url.replace("\\", "/").startswith("//"):
+        return "local"
+    parts = split_address(url)
+    if parts is None:
+        return "other"
+    return "own" if (parts.hostname or "").lower().rstrip(".") in OWN_HOSTS else "external"
 
 
 def local_path(url, base_url):
     """The repo path a local URL points at, or None for external links,
-    mailto:, data: and #fragments. Own-domain absolute URLs count as local."""
+    mailto:, data: and #fragments. Full addresses on the site's own domain
+    count as local (https://www..., http://, the apex domain, //host)."""
     url = (url or "").strip()
     if not url or url.startswith("#"):
         return None
-    if url.lower().startswith(SITE.lower()):
-        url = url[len(SITE):] or "/"
-        if not url.startswith("/"):
-            return None
-    elif SCHEME.match(url) or url.startswith("//"):
+    kind = url_kind(url)
+    if kind == "own":
+        url = split_address(url).path or "/"
+    elif kind != "local":
         return None
     path = url.split("#", 1)[0].split("?", 1)[0]
     if not path:
@@ -607,7 +652,7 @@ def check_paths(pages, files, report):
                 for part in node.get("srcset").split(","):
                     if part.strip():
                         urls.append(("srcset", part.strip().split()[0]))
-            if node.tag == "meta" and (node.get("content") or "").lower().startswith(SITE.lower()):
+            if node.tag == "meta" and url_kind(node.get("content")) == "own":
                 urls.append(("content", node.get("content")))
             if node.get("data-memory-count") is not None:
                 named = node.get("data-memory-count").split() or ["/classic/", "/forever/"]
@@ -623,7 +668,7 @@ def check_paths(pages, files, report):
 
     css = read_text("style.css")
     for number, line in enumerate(css.split("\n"), 1):
-        for m in re.finditer(r"url\(\s*(['\"]?)(.*?)\1\s*\)", line):
+        for m in CSS_URL.finditer(line):
             url = m.group(2)
             if url.startswith("data:"):
                 continue
@@ -836,10 +881,41 @@ def check_gallery(pages, files, report):
 
 
 # ---------------------------------------------------------------------------
-# 4. CSP hygiene
+# 4. CSP, other origins and outbound links
+
+def loaded_urls(node):
+    """(attribute, URL) for everything this element makes the browser load or
+    connect to: src, poster, srcset, <object data> and every <link href>
+    except the canonical address."""
+    urls = [(name, node.get(name)) for name in ("src", "poster") if node.get(name)]
+    for name in ("srcset", "imagesrcset"):
+        for part in (node.get(name) or "").split(","):
+            if part.strip():
+                urls.append((name, part.strip().split()[0]))
+    if node.tag == "link" and node.get("href") and "canonical" not in (node.get("rel") or "").lower().split():
+        urls.append(("href", node.get("href")))
+    if node.tag == "object" and node.get("data"):
+        urls.append(("data", node.get("data")))
+    return urls
+
+
+def origin_problem(url):
+    """Why a URL the site loads isn't allowed, or None. Everything a page
+    loads is a file in this repo, written as a path (AGENTS.md -> Shape), so
+    it is the page's own origin everywhere, the local preview included."""
+    kind = url_kind(url)
+    lowered = (url or "").strip().lower()
+    if kind == "local" or lowered.startswith(("data:", "javascript:")):
+        return None  # javascript: has its own error
+    if kind == "own":
+        return ("is a full address on the site's own domain; write it as a path starting with / "
+                "(AGENTS.md -> Shape)")
+    return ("doesn't come from this site. Everything a page loads has to: the Content Security Policy blocks "
+            "the rest, and the Privacy section on /about/ promises it. Put the file in the repo and use a "
+            "path starting with /")
+
 
 def check_csp(pages, report):
-    policies = {}
     for rel, page in pages.items():
         for node in page.nodes:
             where = at(rel, node.line)
@@ -858,19 +934,46 @@ def check_csp(pages, report):
             for name in ("href", "src"):
                 if (node.get(name) or "").strip().lower().startswith("javascript:"):
                     report.error("csp", where, '{}="javascript:..." is inline script'.format(name))
+            # Nothing is loaded from another origin.
+            for name, url in loaded_urls(node):
+                problem = origin_problem(url)
+                if problem:
+                    report.error("csp", where, '<{}> {}="{}" {}'.format(node.tag, name, url, problem))
+            # Links to other sites open in a new tab and send no referrer
+            # (AGENTS.md -> Markup and accessibility; /about/#privacy promises it).
+            if node.tag in ("a", "area") and url_kind(node.get("href")) == "external":
+                rel_tokens = (node.get("rel") or "").lower().split()
+                missing = []
+                if (node.get("target") or "").lower() != "_blank":
+                    missing.append('target="_blank"')
+                if (node.get("referrerpolicy") or "").lower() != "no-referrer":
+                    missing.append('referrerpolicy="no-referrer"')
+                missing.extend('rel "{}"'.format(token) for token in ("noopener", "noreferrer")
+                               if token not in rel_tokens)
+                if missing:
+                    report.error("csp", where,
+                                 'the link to another site, href="{}", is missing {}; every outbound link has '
+                                 'target="_blank" referrerpolicy="no-referrer" rel="noopener noreferrer", as the '
+                                 'Privacy section on /about/ promises'.format(node.get("href"), ", ".join(missing)))
         metas = [n for n in page.nodes if n.tag == "meta"
                  and (n.get("http-equiv") or "").lower() == "content-security-policy"]
         if len(metas) != 1:
             report.error("csp", rel, "has {} Content-Security-Policy <meta> tags; it needs exactly one".format(len(metas)))
-        else:
-            policies[rel] = (metas[0].get("content"), metas[0].line)
-    if "index.html" in policies:
-        home = policies["index.html"][0]
-        for rel, (policy, line) in policies.items():
-            if policy != home:
-                report.error("csp", at(rel, line),
-                             "Content-Security-Policy differs from index.html's; change every page together",
-                             ["index.html: {}".format(home), "{}: {}".format(rel, policy)])
+        elif metas[0].get("content") != EXPECTED_CSP:
+            report.error("csp", at(rel, metas[0].line),
+                         "the Content-Security-Policy isn't the site's policy, word for word. If the change is "
+                         "meant, change all six pages, EXPECTED_CSP in site-check.py and AGENTS.md (Content "
+                         "Security Policy) together",
+                         ["expected: {}".format(EXPECTED_CSP), "found:    {}".format(metas[0].get("content"))])
+
+    # style.css: url() and @import (check 2 resolves the local ones).
+    for number, line in enumerate(read_text("style.css").split("\n"), 1):
+        found = [("url({})", m.group(2)) for m in CSS_URL.finditer(line)]
+        found += [('@import "{}"', m.group(2)) for m in CSS_IMPORT.finditer(line)]
+        for shape, url in found:
+            problem = origin_problem(url)
+            if problem:
+                report.error("csp", at("style.css", number), shape.format(url) + " " + problem)
 
 
 # ---------------------------------------------------------------------------

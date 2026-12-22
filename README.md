@@ -193,7 +193,9 @@ Before the redesign the whole site was one page, so links like `/#about`, `/#wot
 Every page carries a Content Security Policy in a `<meta>` tag at the top of `<head>`. It only allows scripts, styles, images, fonts and requests that come from this site itself, so keep these rules when editing:
 
 - No inline `<script>` blocks, `onclick=` style attributes or `style="..."` attributes. Put scripts in `.js` files and styles in `style.css`.
-- Don't load anything from another site (a CDN, Google Fonts, an embedded video). If you need to, the policy in all six pages has to be changed deliberately.
+- Don't load anything from another site (a CDN, Google Fonts, an embedded video). If you need to, the policy in all six pages has to be changed deliberately, along with the copy of it in the site check (`EXPECTED_CSP` in `.github/scripts/site-check.py`), which fails when a page's policy differs.
+- Write everything a page loads (images, scripts, styles, fonts) as a path starting with `/`, never as a full `https://` address.
+- A link to another site needs `target="_blank" referrerpolicy="no-referrer" rel="noopener noreferrer"`, as the Discord links have: the Privacy section on `/about/` promises that outbound links send no referrer.
 - If something stops working after an edit, open the browser's developer console (F12): blocked items are reported there as "Content Security Policy" errors.
 
 ## Previewing locally
@@ -216,4 +218,4 @@ python3 .github/scripts/site-check.py
 
 Add `--base origin/main` to also check that no memory's shareable link disappears, as GitHub does on pull requests.
 
-It checks the shared header and footer, file paths and their case, every memory and thumbnail, the Content Security Policy rules, shareable links, the sitemap, the raid schedule and more, and prints one line per problem. Fix every ERROR; a WARNING (a very large image, the footer year is behind, a one-off raid date that has passed) is a reminder and doesn't fail. GitHub runs the same check, plus html-validate, on every pull request, so a PR shows a failing "site-check" until it's fixed. Merging into `main` requires that check to pass, so run the site check before you open the PR. AGENTS.md ("Site check") lists everything it covers.
+It checks the shared header and footer, file paths and their case, every memory and thumbnail, the Content Security Policy rules, links to other sites, shareable links, the sitemap, the raid schedule and more, and prints one line per problem. Fix every ERROR; a WARNING (a very large image, the footer year is behind, a one-off raid date that has passed) is a reminder and doesn't fail. GitHub runs the same check, plus html-validate, on every pull request, so a PR shows a failing "site-check" until it's fixed. Merging into `main` requires that check to pass, so run the site check before you open the PR. AGENTS.md ("Site check") lists everything it covers.

@@ -25,9 +25,9 @@ Invariants for anyone (human or agent) changing this site. The maintainer guide 
 
 ## Content Security Policy
 
-- Every page carries the same `<meta>` CSP: self only, no `'unsafe-inline'`. Changing the policy means changing all six pages together.
+- Every page carries the same `<meta>` CSP: self only, no `'unsafe-inline'`. Changing the policy means changing all six pages together, and the copy the site check pins (`EXPECTED_CSP` in site-check.py), which every page must equal word for word.
 - No inline `<script>`, no `style="..."`, no `on*=` handlers. Code goes in `.js`, styles in `style.css`. Setting `element.style.x` from JS is fine.
-- Nothing from another origin (CDN, web fonts, embeds). `fetch` is same-origin only (memory-count.js).
+- Nothing from another origin (CDN, web fonts, embeds, `preconnect` hints). Everything a page loads is written as a path, never as a full address, not even the site's own: only `https://www.theramoreguard.com` is the pages' origin, and a full address skips the local preview. `fetch` is same-origin only (memory-count.js).
 - `frame-ancestors` can't be set (a meta CSP ignores it, and Pages can't send headers).
 - The Privacy section on /about/ (`#privacy`) makes public promises the site must keep: no cookies, analytics, ads or trackers, no forms or sign-ins, fonts and images from the site itself, outbound links that send no referrer. A change that adds cookies, analytics, a third-party request or a form must update `#privacy` in the same PR.
 
@@ -66,7 +66,7 @@ Invariants for anyone (human or agent) changing this site. The maintainer guide 
 
 - Keep the landmarks on every page: `<header>`, `<main id="main" tabindex="-1">`, `<footer>`, `aria-label="Main"` on the nav, and the "Skip to content" link.
 - Every `<button>` has a `type`. Era filter buttons use `aria-pressed`.
-- Outbound links: `target="_blank" referrerpolicy="no-referrer" rel="noopener noreferrer"`.
+- Outbound links: `target="_blank" referrerpolicy="no-referrer" rel="noopener noreferrer"` (site check 4). A link written as a full address on the site's own domain (`http://` or `https://`, `www` or the apex, or `//`) is an internal link: it needs none of these, and it must resolve like any other.
 - Text over screenshots (heroes, era banners) needs at least 4.5:1 contrast against every pixel behind it (3:1 for large text). Heroes and banners carry a shade for this; check after changing an image or shade.
 - Fonts are self-hosted latin-subset variable WOFF2 (`assets/fonts/`: Cinzel, Source Sans 3), both preloaded. Non-Latin text falls back to a system font; add a subset file with `unicode-range` if needed.
 
@@ -104,9 +104,9 @@ Invariants for anyone (human or agent) changing this site. The maintainer guide 
 - Before every PR, run `python3 .github/scripts/site-check.py` (and html-validate); CI runs both on every PR. Run it from the repo root (`python` on Windows); add `--base origin/main` to include the memory parity check, as CI does on pull requests. It uses the Python standard library only, prints one line per problem (`file:line`) grouped by check, and exits 1 on any ERROR; WARNINGs never fail it.
 - What it checks:
   1. Header/footer sync and `aria-current`, exactly as in "Shared header and footer".
-  2. Every local `src`, `href`, `data-full`, `srcset`, `data-memory-count` page, CSS `url()` and manifest icon resolves to a file with exact case, from each page's own address (`%20` decoded). Every `%` must start a valid escape (two hex digits) that decodes to UTF-8: lightbox.js decodes filenames with `decodeURIComponent` and no try/catch, so a raw `%` (`50%off.PNG`) breaks the viewer and shareable links for the whole page. Rename the file or write the `%` as `%25`. `404.html` may use only root-absolute paths.
+  2. Every local `src`, `href`, `data-full`, `srcset`, `data-memory-count` page, CSS `url()` and manifest icon resolves to a file with exact case, from each page's own address (`%20` decoded). A link to the site's own domain written as a full address (`http://` or `https://`, `www` or the apex, or `//`) is resolved the same way, here and in check 5. Every `%` must start a valid escape (two hex digits) that decodes to UTF-8: lightbox.js decodes filenames with `decodeURIComponent` and no try/catch, so a raw `%` (`50%off.PNG`) breaks the viewer and shareable links for the whole page. Rename the file or write the `%` as `%25`. `404.html` may use only root-absolute paths.
   3. Each memory on `/classic/` and `/forever/` and each Home archive card: non-empty `alt`, `loading="lazy" decoding="async"`, the original (`data-full`, also the link's `href`) exists, `src` is its thumbnail in `assets/thumbs/` with the cover-800x450 size (±1px), and `width`/`height` equal the thumbnail's real pixels; no orphan thumbnails. Image sizes come from the PNG/JPEG headers, not the extension. WARNING: an original over 3 MB or a thumbnail over 200 KB.
-  4. No inline `<script>` or `<style>`, `style=""`, `on*=` or `javascript:`; one Content-Security-Policy `<meta>`, identical on all six pages.
+  4. No inline `<script>` or `<style>`, `style=""`, `on*=` or `javascript:`; one Content-Security-Policy `<meta>` on each page, equal word for word to the policy pinned in the script (`EXPECTED_CSP`; a deliberate policy change updates it together with the six pages). Nothing loads from another origin: every `src`, `srcset`, `poster`, `<link href>` (all but the canonical) and every `url()` and `@import` in style.css is a path on this site, never a full address. Every `<a>` to another site has `target="_blank"`, `referrerpolicy="no-referrer"` and a `rel` with `noopener` and `noreferrer`.
   5. Shareable links (lightbox.js's slug rule, counting the `-memories` ids gallery.js adds) are unique on their page and across `/classic/` and `/forever/`, and no id repeats on a page. Every internal `#` link lands on an id or a shareable link (links into Home follow legacy-links.js). legacy-links.js still sends old links to `/about/`, `/forever/` and `/classic/`, and every Home id is in `HOME_IDS`.
   6. With `--base`: no memory's shareable link disappears from both gallery pages. A deliberate removal or rename still fails, so the reviewer has to confirm it was meant.
   7. `sitemap.xml` parses and lists exactly the five pages (`https://www.theramoreguard.com` URLs); `site.webmanifest` is valid JSON; `robots.txt` points at the sitemap; `_config.yml` has only comments and the `exclude` list, which names `CNAME` and every Markdown file outside dot folders.
