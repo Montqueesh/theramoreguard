@@ -30,6 +30,7 @@ Checks (AGENTS.md has the rules behind them):
      data attributes (days, times, time zone), every part raid-times.js
      needs is there, data-raids-start is a real date, and /join/'s short copy
      agrees with it; warns when a hand-written "Next raid" date has passed
+     or its weekday doesn't match its date
  10. Reminders: the footer year
  11. Page head: canonical and og:url are the page's own address, and each
      page loads exactly its own scripts, in <head>, with defer where expected
@@ -1316,6 +1317,7 @@ RAIDS_START = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")   # as raid-times.js rea
 
 MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
 WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")   # datetime.date.weekday() order
+WEEKDAY_NAMES = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 # "Wed, Dec 9", "Dec 9", "Wednesday, December 9th, 2026"
 WRITTEN_DATE = re.compile(
     r"(?:\b(mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:r(?:s(?:day)?)?)?|fri(?:day)?|sat(?:urday)?"
@@ -1359,12 +1361,15 @@ def squash(text):
 
 
 def written_dates(text, today):
-    """The calendar dates written in text ("Wed, Dec 9", "December 9, 2026").
-    A date with no year is read in the year that fits its weekday, if it
-    names one, out of last year, this year and next year; otherwise (or if
-    the weekday fits none of them) in the year that puts it nearest to today.
-    So "Sat, Jan 2" seen in late December is next year's, and a "Dec 30" left
-    in place is still last year's in January."""
+    """[(date, weekday)] for the calendar dates written in text ("Wed, Dec 9",
+    "December 9, 2026"); weekday is the one written with the date, as
+    datetime.date.weekday() counts them, or None.
+    A date with no year is read as the one nearest to today, out of last
+    year, this year and next year. So "Sat, Jan 2" seen in late December is
+    next year's, and a "Dec 30" left in place is still last year's in
+    January. The written weekday never picks the year: it is only compared
+    with the date, so "Thu, Dec 9" in a year when Dec 9 is a Wednesday is
+    reported instead of being read as some other year's Thursday."""
     found = []
     for m in WRITTEN_DATE.finditer(text):
         weekday, month, day, year = m.groups()
@@ -1375,10 +1380,9 @@ def written_dates(text, today):
                 dates.append(datetime.date(y, month, int(day)))
             except ValueError:
                 pass  # Feb 30, or Feb 29 in that year
-        if weekday and not year:
-            dates = [d for d in dates if d.weekday() == WEEKDAYS.index(weekday[:3].lower())] or dates
         if dates:
-            found.append(min(dates, key=lambda d: abs((d - today).days)))
+            found.append((min(dates, key=lambda d: abs((d - today).days)),
+                          WEEKDAYS.index(weekday[:3].lower()) if weekday else None))
     return found
 
 
@@ -1421,7 +1425,7 @@ def check_schedule(pages, today, report):
     # Within a block, the text (what shows without JavaScript) has to agree
     # with the data attributes raid-times.js reads.
     summary_slots = None
-    stale = []
+    stale, wrong_day = [], []
     for rel in SCHEDULE_PAGES:
         if rel not in nodes:
             continue
@@ -1477,10 +1481,15 @@ def check_schedule(pages, today, report):
                 report.error("schedule", at(rel, next_raid.line),
                              '"Next raid" (.schedule__next) is empty; write TBD, or the one-off raid\'s date and time')
             elif raids_start is None and written.upper() != "TBD":
-                # A one-off raid written in by hand: remind when its date has passed.
+                # A one-off raid written in by hand: its weekday has to be
+                # that date's, and a reminder is due once the date has passed.
                 dates = written_dates(written, today)
-                if dates and max(dates) < today:
-                    stale.append((rel, next_raid.line, written, max(dates)))
+                for date, weekday in dates:
+                    if weekday is not None and date.weekday() != weekday:
+                        wrong_day.append((rel, next_raid.line, written, date, weekday))
+                        break
+                if dates and max(date for date, _ in dates) < today:
+                    stale.append((rel, next_raid.line, written, max(date for date, _ in dates)))
 
         if not slots:
             report.error("schedule", at(rel, schedule.line), "the raid schedule has no .schedule__slot")
@@ -1541,6 +1550,14 @@ def check_schedule(pages, today, report):
         if rel == SCHEDULE_SUMMARY_PAGE:
             summary_slots = ([squash(s.content()) for s in slots], start, end, label)
 
+    if wrong_day:
+        rel, line, written, date, weekday = wrong_day[0]
+        report.warn("schedule", at(rel, line),
+                    '"Next raid" reads "{}", but {} is a {}, not a {}: fix the weekday or the date on both pages '
+                    '(a date with no year is read as the one nearest to today, {}; if that raid is over, set '
+                    '"Next raid" back to "TBD")'.format(written, date.isoformat(), WEEKDAY_NAMES[date.weekday()],
+                                                        WEEKDAY_NAMES[weekday], today.isoformat()),
+                    ["{}:{}: {}".format(r, n, w) for r, n, w, _, _ in wrong_day])
     if stale:
         rel, line, written, date = stale[0]
         report.warn("schedule", at(rel, line),
