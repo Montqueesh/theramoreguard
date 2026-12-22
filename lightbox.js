@@ -25,6 +25,7 @@
     '<div class="lightbox__stage">' +
     '<div class="lightbox__spinner" aria-hidden="true"></div>' +
     '<img class="lightbox__img" alt="" draggable="false">' +
+    '<p class="lightbox__error">This image could not be loaded.</p>' +
     "</div>" +
     '<div class="lightbox__bar">' +
     '<p class="lightbox__caption"></p>' +
@@ -189,7 +190,7 @@
     const token = ++loadToken;
 
     setZoom(false);
-    dialog.classList.remove("is-zoomable");
+    dialog.classList.remove("is-zoomable", "is-error");
     dialog.classList.add("is-loading");
     img.alt = galleryImg.alt;
     caption.textContent = captionEl ? captionEl.textContent.trim() : "";
@@ -209,10 +210,16 @@
       preload(index - 1);
       preload(index + 1);
     };
+    // A failed original: style.css swaps the picture for the message
+    // (.lightbox__error). The status line announces it, so the message itself
+    // isn't a live region. The neighbours may still load.
     img.onerror = function () {
       if (token !== loadToken) return;
       dialog.classList.remove("is-loading");
+      dialog.classList.add("is-error");
       status.textContent = "Image " + (index + 1) + " could not be loaded.";
+      preload(index - 1);
+      preload(index + 1);
     };
     img.src = fullSrc(galleryImg);
   }

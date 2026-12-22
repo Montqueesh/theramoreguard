@@ -2142,6 +2142,26 @@ html.lightbox-open .to-top {
     display: block;
 }
 
+/* An original that fails to load: this message takes the picture's place
+   (lightbox.js sets .is-error; its hidden status line does the announcing) */
+.lightbox__error {
+    display: none;
+    max-width: 480px;
+    margin: auto;
+    padding: 0 16px;
+    font-size: 18px;
+    line-height: 1.4;
+    text-align: center;
+}
+
+.lightbox.is-error .lightbox__error {
+    display: block;
+}
+
+.lightbox.is-error .lightbox__img {
+    display: none;
+}
+
 .lightbox__bar {
     flex: none;
     padding: 0 96px 20px;
