@@ -24,10 +24,12 @@ Checks (AGENTS.md has the rules behind them):
      exclude list, covering CNAME and every Markdown file)
   8. No email addresses in tracked files
   9. Raid schedule: the same on Home and /join/, its text agrees with its
-     data attributes, and /join/'s short copy agrees with it
+     data attributes (days, times, time zone), every part raid-times.js
+     needs is there, data-raids-start is a real date, and /join/'s short copy
+     agrees with it; warns when a hand-written "Next raid" date has passed
  10. Reminders: the footer year
-"Next raid" is not checked: raid-times.js only ever shows raids that haven't
-ended, so a past data-raids-start can't show a stale date.
+A past data-raids-start is fine: raid-times.js only ever shows raids that
+haven't ended, so it can't show a stale date.
 """
 
 import argparse
@@ -188,6 +190,7 @@ class Node:
         self.tag = tag
         self.attrs = attrs
         self.line = line
+        self.end = None      # the line of its end tag, once that's read
         self.parent = parent
         self.children = []
         self.text = []
@@ -245,6 +248,7 @@ class TreeBuilder(HTMLParser):
         tag = tag.lower()
         for i in range(len(self.stack) - 1, 0, -1):
             if self.stack[i].tag == tag:
+                self.stack[i].end = self.getpos()[0]
                 del self.stack[i:]
                 return
 
@@ -1133,29 +1137,54 @@ def check_email(report):
 # ---------------------------------------------------------------------------
 # 9. Raid schedule
 
-SCHEDULE_START = '<dl class="facts facts--row schedule"'
+SCHEDULE_MARKUP = '<dl class="facts facts--row schedule">'
 DAY_NAMES = ("sun", "mon", "tue", "wed", "thu", "fri", "sat")
+# data-zone -> the label written after the times. raid-times.js drops a slot
+# whose zone the browser can't use, so a typo would silently lose "Your time".
+# Add a zone and its label here when the schedule starts using one.
+SCHEDULE_ZONES = {"America/New_York": "ET"}
+# What raid-times.js reads off the schedule element: it needs at least one
+# slot, exactly this "Your time" line and this "Next raid" value.
+SCHEDULE_PARTS = {
+    "schedule__local": '<dd class="facts__note schedule__local" hidden></dd>',
+    "schedule__next": '<dd class="facts__value schedule__next">TBD</dd>',
+}
+RAIDS_START = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")   # as raid-times.js reads it
+
+MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")   # datetime.date.weekday() order
+# "Wed, Dec 9", "Dec 9", "Wednesday, December 9th, 2026"
+WRITTEN_DATE = re.compile(
+    r"(?:\b(mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:r(?:s(?:day)?)?)?|fri(?:day)?|sat(?:urday)?"
+    r"|sun(?:day)?)\.?,?\s+)?"
+    r"\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?"
+    r"|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?\s+([0-9]{1,2})(?:st|nd|rd|th)?\b(?:,?\s+([0-9]{4})\b)?",
+    re.I)
 
 
-def schedule_block(page):
-    """[(line number, text without indentation)] for the page's schedule <dl>s."""
-    out, active = [], False
-    for number, line in enumerate(page.lines, 1):
-        if not active and SCHEDULE_START in line:
-            active = True
-        if active:
-            out.append((number, line.strip()))
-            if "</dl>" in line:
-                active = False
-    return out
+def schedule_lines(page, node):
+    """[(line number, text without indentation)] for the schedule element,
+    from the line of its start tag to the line of its end tag."""
+    last = node.end or max([node.line] + [n.line for n in node.walk()])
+    return [(number, page.lines[number - 1].strip()) for number in range(node.line, last + 1)]
+
+
+def clock_minutes(value):
+    """"21:00" -> 1260 minutes after midnight; "24:00" (midnight at the end of
+    the day) -> 1440. None if it isn't a 24-hour HH:MM time."""
+    m = re.fullmatch(r"([0-9]{1,2}):([0-9]{2})", value or "")
+    if not m:
+        return None
+    total = int(m.group(1)) * 60 + int(m.group(2))
+    return total if int(m.group(2)) < 60 and total <= 1440 else None
 
 
 def clock(value, short=False):
     """"21:00" -> "9:00 PM" (short: "9 PM"); "24:00" is midnight, "12:00 AM"."""
-    m = re.fullmatch(r"(\d{1,2}):(\d{2})", value or "")
-    if not m or int(m.group(1)) > 24 or int(m.group(2)) > 59 or (int(m.group(1)) == 24 and m.group(2) != "00"):
+    total = clock_minutes(value)
+    if total is None:
         return None
-    hour, minute = int(m.group(1)) % 24, m.group(2)
+    hour, minute = total // 60 % 24, "{:02d}".format(total % 60)
     text = str(hour % 12 or 12)
     if not (short and minute == "00"):
         text += ":" + minute
@@ -1166,22 +1195,53 @@ def squash(text):
     return " ".join(text.split())
 
 
-def check_schedule(pages, report):
+def written_dates(text, today):
+    """The calendar dates written in text ("Wed, Dec 9", "December 9, 2026").
+    A date with no year is read in the year that fits its weekday, if it
+    names one, out of last year, this year and next year; otherwise (or if
+    the weekday fits none of them) in the year that puts it nearest to today.
+    So "Sat, Jan 2" seen in late December is next year's, and a "Dec 30" left
+    in place is still last year's in January."""
+    found = []
+    for m in WRITTEN_DATE.finditer(text):
+        weekday, month, day, year = m.groups()
+        month = MONTHS.index(month[:3].lower()) + 1
+        dates = []
+        for y in ([int(year)] if year else [today.year - 1, today.year, today.year + 1]):
+            try:
+                dates.append(datetime.date(y, month, int(day)))
+            except ValueError:
+                pass  # Feb 30, or Feb 29 in that year
+        if weekday and not year:
+            dates = [d for d in dates if d.weekday() == WEEKDAYS.index(weekday[:3].lower())] or dates
+        if dates:
+            found.append(min(dates, key=lambda d: abs((d - today).days)))
+    return found
+
+
+def check_schedule(pages, today, report):
+    # Each page has exactly one element with the class "schedule" (found by
+    # the class, whatever its other classes and attributes), because
+    # raid-times.js fills in the first one it finds.
+    nodes = {}
+    for rel in SCHEDULE_PAGES:
+        found = [n for n in pages[rel].nodes if n.has_class("schedule")]
+        if len(found) == 1:
+            nodes[rel] = found[0]
+        else:
+            report.error("schedule", at(rel, found[1].line if found else None),
+                         'has {} elements with the class "schedule"; it needs exactly one, the raid schedule '
+                         "({}), because raid-times.js fills in the first one it finds".format(
+                             len(found), SCHEDULE_MARKUP))
+
     # The same block on every page that has it, compared line by line without
     # the indentation, so the text and every data attribute (data-raids-start
     # on the <dl> too) have to match.
     first_rel = SCHEDULE_PAGES[0]
-    blocks = {}
-    for rel in SCHEDULE_PAGES:
-        blocks[rel] = schedule_block(pages[rel])
-        count = sum(1 for n in pages[rel].nodes if n.has_class("schedule"))
-        if count != 1 or not blocks[rel]:
-            report.error("schedule", rel,
-                         "has {} raid schedules ({}...>); it needs exactly one, because raid-times.js "
-                         "fills in the first one it finds".format(count, SCHEDULE_START))
-    first = blocks[first_rel]
+    blocks = {rel: schedule_lines(pages[rel], node) for rel, node in nodes.items()}
+    first = blocks.get(first_rel)
     for rel in SCHEDULE_PAGES[1:]:
-        other = blocks[rel]
+        other = blocks.get(rel)
         if not first or not other or [text for _, text in first] == [text for _, text in other]:
             continue
         for k in range(max(len(first), len(other))):
@@ -1198,15 +1258,72 @@ def check_schedule(pages, report):
     # Within a block, the text (what shows without JavaScript) has to agree
     # with the data attributes raid-times.js reads.
     summary_slots = None
+    stale = []
     for rel in SCHEDULE_PAGES:
-        page = pages[rel]
-        slots = [n for n in page.nodes if n.has_class("schedule__slot")]
-        ranges = [n for n in page.nodes if n.has_class("schedule__range")]
+        if rel not in nodes:
+            continue
+        page, schedule = pages[rel], nodes[rel]
+        inside = list(schedule.walk())
+        # raid-times.js only looks inside the schedule element.
+        for node in page.nodes:
+            for name in ("schedule__slot",) + tuple(SCHEDULE_PARTS):
+                if node.has_class(name) and not any(node is n for n in inside):
+                    report.error("schedule", at(rel, node.line),
+                                 "this .{} is outside the raid schedule (the <dl> on line {}), so raid-times.js "
+                                 "never reads it; move it inside".format(name, schedule.line))
+        slots = [n for n in inside if n.has_class("schedule__slot")]
+        ranges = [n for n in inside if n.has_class("schedule__range")]
+
+        parts = {}
+        for name, markup in SCHEDULE_PARTS.items():
+            found = [n for n in inside if n.has_class(name)]
+            if len(found) == 1:
+                parts[name] = found[0]
+            else:
+                report.error("schedule", at(rel, found[1].line if found else schedule.line),
+                             "the raid schedule has {} .{} elements; it needs exactly one ({}), or raid-times.js "
+                             "stops and shows no local times".format(len(found), name, markup))
+
+        # data-raids-start, when it's there, is a real date written the one
+        # way raid-times.js reads it. (A date it can't read leaves "Next raid"
+        # as written, without a word; an impossible one rolls over into the
+        # next month.)
+        raids_start = schedule.get("data-raids-start")
+        if raids_start is not None:
+            try:
+                if not RAIDS_START.fullmatch(raids_start):
+                    raise ValueError(raids_start)
+                datetime.date(int(raids_start[:4]), int(raids_start[5:7]), int(raids_start[8:]))
+            except ValueError:
+                report.error("schedule", at(rel, schedule.line),
+                             'data-raids-start="{}" isn\'t a real date written YYYY-MM-DD (2026-12-09, for '
+                             'example); raid-times.js would ignore it or show the wrong day. Fix it, or remove '
+                             'the attribute until raids have a start date'.format(raids_start))
+
+        # "Next raid": plain text only, because raid-times.js puts back the
+        # text it found (as textContent).
+        next_raid = parts.get("schedule__next")
+        if next_raid is not None:
+            written = squash(next_raid.content())
+            if next_raid.children:
+                report.error("schedule", at(rel, next_raid.line),
+                             "\"Next raid\" (.schedule__next) has markup inside it (<{}>); keep it plain text, "
+                             "because raid-times.js puts the text back without the tags. Detail goes in a "
+                             "<dd class=\"facts__note\"> after it".format(next_raid.children[0].tag))
+            elif not written:
+                report.error("schedule", at(rel, next_raid.line),
+                             '"Next raid" (.schedule__next) is empty; write TBD, or the one-off raid\'s date and time')
+            elif raids_start is None and written.upper() != "TBD":
+                # A one-off raid written in by hand: remind when its date has passed.
+                dates = written_dates(written, today)
+                if dates and max(dates) < today:
+                    stale.append((rel, next_raid.line, written, max(dates)))
+
         if not slots:
-            if blocks[rel]:
-                report.error("schedule", rel, "the raid schedule has no .schedule__slot")
+            report.error("schedule", at(rel, schedule.line), "the raid schedule has no .schedule__slot")
             continue
         times = set()
+        told = set()   # the nights usually share their times and zone: say each problem once
         for slot in slots:
             day = (slot.get("data-day") or "").lower()
             if day not in DAY_NAMES:
@@ -1219,9 +1336,26 @@ def check_schedule(pages, report):
                 if clock(slot.get(name)) is None:
                     report.error("schedule", at(rel, slot.line), '{}="{}" isn\'t a 24-hour HH:MM time'.format(
                         name, slot.get(name)))
-            if not slot.get("data-zone"):
+            starts, ends = clock_minutes(slot.get("data-start")), clock_minutes(slot.get("data-end"))
+            if starts is not None and ends is not None and ends <= starts and (starts, ends) not in told:
+                # raid-times.js puts the end on the same calendar day as the start.
+                told.add((starts, ends))
+                report.error("schedule", at(rel, slot.line),
+                             'data-end="{}" is not after data-start="{}"; midnight at the end of the night is '
+                             '24:00, and a raid that runs past midnight needs a change to raid-times.js first '
+                             '(AGENTS.md -> Raid schedule)'.format(slot.get("data-end"), slot.get("data-start")))
+            zone = slot.get("data-zone")
+            if not zone:
                 report.error("schedule", at(rel, slot.line), "the slot has no data-zone")
-            times.add((slot.get("data-start"), slot.get("data-end"), slot.get("data-zone")))
+            elif zone not in SCHEDULE_ZONES and zone not in told:
+                told.add(zone)
+                report.error("schedule", at(rel, slot.line),
+                             'data-zone="{}" isn\'t a time zone this check knows ({}); raid-times.js drops a '
+                             'slot whose zone the browser can\'t use. Fix the typo, or add the zone and its '
+                             'label to SCHEDULE_ZONES in site-check.py'.format(
+                                 zone, ", ".join('{} with the label "{}"'.format(z, label)
+                                                 for z, label in SCHEDULE_ZONES.items())))
+            times.add((slot.get("data-start"), slot.get("data-end"), zone))
         if len(times) != 1 or len(ranges) != 1:
             # Nights with different times need one range each; that layout has
             # no rule here yet, so say so instead of guessing.
@@ -1230,19 +1364,27 @@ def check_schedule(pages, report):
                          "check knows one range shared by every slot, so update check_schedule with the "
                          "schedule".format(len(times), len(ranges)))
             continue
-        start, end, _ = next(iter(times))
-        if clock(start) is None or clock(end) is None:
+        start, end, zone = next(iter(times))
+        if clock(start) is None or clock(end) is None or zone not in SCHEDULE_ZONES:
             continue
+        label = SCHEDULE_ZONES[zone]
         shown = squash(ranges[0].content())
-        wanted = "{} – {}".format(clock(start), clock(end))
-        label = shown[len(wanted):].strip()
-        if not shown.startswith(wanted + " ") or not re.fullmatch(r"[A-Z]{2,4}", label):
+        wanted = "{} – {} {}".format(clock(start), clock(end), label)
+        if shown != wanted:
             report.error("schedule", at(rel, ranges[0].line),
-                         'the times read "{}", but the slots say data-start="{}" data-end="{}": expected '
-                         '"{} <zone>" (ET, for example)'.format(shown, start, end, wanted))
+                         'the times read "{}", but the slots say data-start="{}" data-end="{}" data-zone="{}": '
+                         'expected "{}"'.format(shown, start, end, zone, wanted))
             continue
         if rel == SCHEDULE_SUMMARY_PAGE:
             summary_slots = ([squash(s.content()) for s in slots], start, end, label)
+
+    if stale:
+        rel, line, written, date = stale[0]
+        report.warn("schedule", at(rel, line),
+                    '"Next raid" still reads "{}", and that date has passed ({}; today is {}, Eastern time): '
+                    'set it back to "TBD" or add data-raids-start, and remove its note, on both pages '
+                    '(README.md -> Editing the raid schedule)'.format(written, date.isoformat(), today.isoformat()),
+                    ["{}:{}: {}".format(r, n, w) for r, n, w, _ in stale])
 
     # The short copy of the schedule ("Tue · Thu · Sun, 9 PM – 12 AM ET.").
     page = pages[SCHEDULE_SUMMARY_PAGE]
@@ -1312,7 +1454,8 @@ def main():
     parser.add_argument("--base", metavar="REF",
                         help="git ref to compare memories with (e.g. origin/main); enables check 6")
     parser.add_argument("--today", metavar="YYYY-MM-DD", type=datetime.date.fromisoformat,
-                        help="pretend today (Eastern) is this date, for the reminders (footer year)")
+                        help="pretend today (Eastern) is this date, for the reminders (the footer year, "
+                             "a one-off Next raid whose date has passed)")
     args = parser.parse_args()
 
     if hasattr(sys.stdout, "reconfigure"):
@@ -1320,6 +1463,7 @@ def main():
     started = time.perf_counter()
     report = Report()
 
+    today = args.today or eastern_today()
     files = Files()
     pages = {}
     for rel in PAGES:
@@ -1342,8 +1486,8 @@ def main():
         report.skip("parity", "run with --base <git ref> (CI does on pull requests)")
     check_meta(files, report)
     check_email(report)
-    check_schedule(pages, report)
-    check_reminders(pages, args.today or eastern_today(), report)
+    check_schedule(pages, today, report)
+    check_reminders(pages, today, report)
 
     report.print(time.perf_counter() - started)
     return 1 if report.count("ERROR") else 0

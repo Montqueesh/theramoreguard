@@ -165,8 +165,8 @@ Classic eras run in real-life order on `/classic/`. The examples below add a mad
 The WoW Forever card on Home (`index.html`, "Where to find us") and the Raiding card on Join (`join/index.html`) list raid nights in Eastern time, in the same `<dl class="facts facts--row schedule">`. That text is what visitors see without JavaScript; with it, `raid-times.js` adds a "Your time" line in the visitor's own time zone (hidden for visitors already on Eastern time). Each raid night is a `<span class="schedule__slot">` with:
 
 - `data-day`: `sun`, `mon`, `tue`, `wed`, `thu`, `fri` or `sat`
-- `data-start` and `data-end`: 24-hour Eastern times, for example `21:00` and `24:00` (24:00 means midnight at the end of the night)
-- `data-zone="America/New_York"`
+- `data-start` and `data-end`: 24-hour Eastern times, for example `21:00` and `24:00` (24:00 means midnight at the end of the night). The end has to be later than the start: a raid that runs past midnight isn't supported yet (AGENTS.md, "Raid schedule")
+- `data-zone="America/New_York"`, which goes with the "ET" after the times
 
 To change the schedule, edit both the attributes and the visible text next to them, so they agree, and make the same change on both pages: the two `<dl>`s must stay identical, line for line. For example, to add Saturday:
 
@@ -178,11 +178,11 @@ The time range below the days (`9:00 PM – 12:00 AM ET`) is shared by all the n
 
 The Join page also has a one-line copy in its "Raids" card, marked `data-schedule-summary` (`Tue · Thu · Sun, 9 PM – 12 AM ET.`). Update it to match: the days as written in the schedule, then the times without `:00`.
 
-The site check compares all of this (the two schedules with each other, the text with the attributes, and the one-line copy with the schedule), so a missed spot fails the check. If nights get different hours, the check's `check_schedule` needs updating too; it says so.
+The site check compares all of this (the two schedules with each other, the text with the attributes, the time zone with its label, and the one-line copy with the schedule), so a missed spot fails the check. If nights get different hours, the check's `check_schedule` needs updating too; it says so.
 
-"Next raid" shows "TBD" until raids have a start date. Then add `data-raids-start="YYYY-MM-DD"` (an Eastern date) to the `<dl class="facts facts--row schedule">` on both pages, and it shows the next raid on or after that date in the visitor's time, or "In progress until ..." during one.
+"Next raid" shows "TBD" until raids have a start date. Then add `data-raids-start="YYYY-MM-DD"` (an Eastern date, written exactly like `2027-01-05`) to the `<dl class="facts facts--row schedule">` on both pages, and it shows the next raid on or after that date in the visitor's time, or "In progress until ..." during one.
 
-For a one-off raid that isn't on a weekly night (a launch raid on a Wednesday, say), leave `data-raids-start` out and write the date and time by hand into `<dd class="facts__value schedule__next">` on both pages, with any detail in a `<dd class="facts__note">` after it. Keep the value plain text: `raid-times.js` puts back the text it found on load, so tags inside it would be lost. Afterwards, set it back to "TBD" or add `data-raids-start`, and remove the note.
+For a one-off raid that isn't on a weekly night (a launch raid on a Wednesday, say), leave `data-raids-start` out and write the date and time by hand into `<dd class="facts__value schedule__next">` on both pages, with any detail in a `<dd class="facts__note">` after it. Keep the value plain text: `raid-times.js` puts back the text it found on load, so tags inside it would be lost. Afterwards, set it back to "TBD" or add `data-raids-start`, and remove the note; the site check prints a WARNING once the written date has passed.
 
 ## Old links
 
@@ -216,4 +216,4 @@ python3 .github/scripts/site-check.py
 
 Add `--base origin/main` to also check that no memory's shareable link disappears, as GitHub does on pull requests.
 
-It checks the shared header and footer, file paths and their case, every memory and thumbnail, the Content Security Policy rules, shareable links, the sitemap, the raid schedule and more, and prints one line per problem. Fix every ERROR; a WARNING (a very large image, the footer year is behind) is a reminder and doesn't fail. GitHub runs the same check, plus html-validate, on every pull request, so a PR shows a failing "site-check" until it's fixed. Merging into `main` requires that check to pass, so run the site check before you open the PR. AGENTS.md ("Site check") lists everything it covers.
+It checks the shared header and footer, file paths and their case, every memory and thumbnail, the Content Security Policy rules, shareable links, the sitemap, the raid schedule and more, and prints one line per problem. Fix every ERROR; a WARNING (a very large image, the footer year is behind, a one-off raid date that has passed) is a reminder and doesn't fail. GitHub runs the same check, plus html-validate, on every pull request, so a PR shows a failing "site-check" until it's fixed. Merging into `main` requires that check to pass, so run the site check before you open the PR. AGENTS.md ("Site check") lists everything it covers.
