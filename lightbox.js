@@ -352,6 +352,12 @@
   // dialog (a page that loads with an image link can lose it).
   document.addEventListener("keydown", function (e) {
     if (!dialog.open) return;
+    // A held Enter repeats. The press that opened the viewer would go on to
+    // press Close, which has the focus by then, so repeats do nothing here.
+    if (e.key === "Enter" && e.repeat) {
+      e.preventDefault();
+      return;
+    }
     if (e.key === "ArrowLeft") {
       e.preventDefault();
       go(-1);
