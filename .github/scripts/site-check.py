@@ -28,9 +28,10 @@ Checks (AGENTS.md has the rules behind them):
   8. No email addresses in tracked files
   9. Raid schedule: the same on Home and /join/, its text agrees with its
      data attributes (days, times, time zone), every part raid-times.js
-     needs is there, data-raids-start is a real date, and /join/'s short copy
-     agrees with it; warns when a hand-written "Next raid" date has passed
-     or its weekday doesn't match its date
+     needs is there, data-raids-start is a real date, data-raids-skip lists
+     real raid dates on or after it, and /join/'s short copy agrees with it;
+     warns when a hand-written "Next raid" date has passed or its weekday
+     doesn't match its date, and when every skipped date has passed
  10. Reminders: the footer year
  11. Page head: canonical and og:url are the page's own address, and each
      page loads exactly its own scripts, in <head>, with defer where expected
@@ -1313,7 +1314,8 @@ SCHEDULE_PARTS = {
     "schedule__local": '<dd class="facts__note schedule__local" hidden></dd>',
     "schedule__next": '<dd class="facts__value schedule__next">TBD</dd>',
 }
-RAIDS_START = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")   # as raid-times.js reads it
+# A date in data-raids-start or data-raids-skip, as raid-times.js reads it.
+RAIDS_DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 
 MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
 WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")   # datetime.date.weekday() order
@@ -1358,6 +1360,19 @@ def clock(value, short=False):
 
 def squash(text):
     return " ".join(text.split())
+
+
+def raids_date(value):
+    """The date written "YYYY-MM-DD" (data-raids-start, an entry of
+    data-raids-skip), or None if it isn't written exactly that way or isn't a
+    real date. The form is checked first: date.fromisoformat also takes
+    "20261209"."""
+    if not RAIDS_DATE.fullmatch(value or ""):
+        return None
+    try:
+        return datetime.date(int(value[:4]), int(value[5:7]), int(value[8:]))
+    except ValueError:
+        return None
 
 
 def written_dates(text, today):
@@ -1425,7 +1440,7 @@ def check_schedule(pages, today, report):
     # Within a block, the text (what shows without JavaScript) has to agree
     # with the data attributes raid-times.js reads.
     summary_slots = None
-    stale, wrong_day = [], []
+    stale, wrong_day, old_skips = [], [], []
     for rel in SCHEDULE_PAGES:
         if rel not in nodes:
             continue
@@ -1456,16 +1471,49 @@ def check_schedule(pages, today, report):
         # as written, without a word; an impossible one rolls over into the
         # next month.)
         raids_start = schedule.get("data-raids-start")
-        if raids_start is not None:
-            try:
-                if not RAIDS_START.fullmatch(raids_start):
-                    raise ValueError(raids_start)
-                datetime.date(int(raids_start[:4]), int(raids_start[5:7]), int(raids_start[8:]))
-            except ValueError:
-                report.error("schedule", at(rel, schedule.line),
-                             'data-raids-start="{}" isn\'t a real date written YYYY-MM-DD (2026-12-09, for '
-                             'example); raid-times.js would ignore it or show the wrong day. Fix it, or remove '
-                             'the attribute until raids have a start date'.format(raids_start))
+        first_raid_day = raids_date(raids_start)
+        if raids_start is not None and first_raid_day is None:
+            report.error("schedule", at(rel, schedule.line),
+                         'data-raids-start="{}" isn\'t a real date written YYYY-MM-DD (2026-12-09, for '
+                         'example); raid-times.js would ignore it or show the wrong day. Fix it, or remove '
+                         'the attribute until raids have a start date'.format(raids_start))
+
+        # data-raids-skip, when it's there, lists the raids that won't happen
+        # (holidays): dates in the same form with commas between them, each
+        # one a raid night on or after data-raids-start. raid-times.js passes
+        # over a raid that starts on a listed date and ignores the rest of the
+        # list without a word, so a mistyped date would show the holiday's
+        # raid as the next one. (It reads the list only with data-raids-start,
+        # so one left in place without it is harmless.)
+        raids_skip = schedule.get("data-raids-skip")
+        if raids_skip is not None:
+            raid_days = [d for d in ((s.get("data-day") or "").lower() for s in slots) if d in DAY_NAMES]
+            entries = [entry.strip() for entry in raids_skip.split(",")]
+            skipped = []
+            for entry in entries:
+                date = raids_date(entry)
+                if date is None:
+                    report.error("schedule", at(rel, schedule.line),
+                                 'data-raids-skip="{}" has {}; raid-times.js would ignore it, so "Next raid" '
+                                 'could show a raid that won\'t happen. Write real dates as YYYY-MM-DD with '
+                                 'commas between them (data-raids-skip="2026-12-24,2026-12-31")'.format(
+                                     raids_skip, '"{}", which isn\'t a real date written YYYY-MM-DD'.format(entry)
+                                     if entry else "an empty entry (a stray comma, or no dates at all)"))
+                    continue
+                skipped.append(date)
+                if raid_days and WEEKDAYS[date.weekday()] not in raid_days:
+                    report.error("schedule", at(rel, schedule.line),
+                                 'data-raids-skip has {}, a {}, but the raid nights are {}: there is no raid '
+                                 'to skip on that date. Fix the date or take it out'.format(
+                                     entry, WEEKDAY_NAMES[date.weekday()],
+                                     ", ".join(d.capitalize() for d in raid_days)))
+                if first_raid_day is not None and date < first_raid_day:
+                    report.error("schedule", at(rel, schedule.line),
+                                 'data-raids-skip has {}, which is before data-raids-start="{}": no raid shows '
+                                 'before the start date, so there is nothing to skip. Fix the date or take it '
+                                 'out'.format(entry, raids_start))
+            if len(skipped) == len(entries) and max(skipped) < today:
+                old_skips.append((rel, schedule.line, raids_skip, max(skipped)))
 
         # "Next raid": plain text only, because raid-times.js puts back the
         # text it found (as textContent).
@@ -1565,6 +1613,15 @@ def check_schedule(pages, today, report):
                     'set it back to "TBD" or add data-raids-start, and remove its note, on both pages '
                     '(README.md -> Editing the raid schedule)'.format(written, date.isoformat(), today.isoformat()),
                     ["{}:{}: {}".format(r, n, w) for r, n, w, _ in stale])
+
+    if old_skips:
+        rel, line, raids_skip, latest = old_skips[0]
+        report.warn("schedule", at(rel, line),
+                    'every date in data-raids-skip="{}" has passed (the last was {}; today is {}, Eastern '
+                    'time): take the old dates out on both pages, and the attribute with them if no raid '
+                    'night off is coming up (README.md -> Editing the raid schedule)'.format(
+                        raids_skip, latest.isoformat(), today.isoformat()),
+                    ["{}:{}".format(r, n) for r, n, _, _ in old_skips])
 
     # The short copy of the schedule ("Tue · Thu · Sun, 9 PM – 12 AM ET.").
     page = pages[SCHEDULE_SUMMARY_PAGE]
@@ -1721,7 +1778,8 @@ def main():
                         help="git ref to compare memories with (e.g. origin/main); enables check 6")
     parser.add_argument("--today", metavar="YYYY-MM-DD", type=datetime.date.fromisoformat,
                         help="pretend today (Eastern) is this date, for the reminders (the footer year, "
-                             "a one-off Next raid whose date has passed)")
+                             "a one-off Next raid whose date has passed, a data-raids-skip list whose "
+                             "dates have all passed)")
     args = parser.parse_args()
 
     if hasattr(sys.stdout, "reconfigure"):
