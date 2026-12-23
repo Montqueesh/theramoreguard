@@ -1676,6 +1676,28 @@ h3 {
     background-image: var(--band-shade), url(/assets/mop-bg.jpg);
 }
 
+/* Tablets, phones held sideways and narrow desktop windows: the text reaches
+   further across the screenshots than on wider screens, over bright spots
+   the usual shades have already faded out by, so both shades stay darker
+   further to the right. Each rule ends where the usual shade reads well
+   again in a window with a scrollbar, where the page is about 15px
+   narrower than the width tested here: 782px for the bands, 819px for
+   Home's lede. */
+@media (min-width: 600px) and (max-width: 782px) {
+    .era-band {
+        --band-shade: linear-gradient(90deg, var(--ground) 0%, rgba(11, 18, 32, .7) 75%, rgba(11, 18, 32, .2) 100%);
+    }
+}
+
+@media (min-width: 600px) and (max-width: 819px) {
+    .hero--home {
+        background-image:
+            linear-gradient(90deg, rgba(11, 18, 32, .75) 0%, rgba(11, 18, 32, .5) 45%, rgba(11, 18, 32, .15) 100%),
+            linear-gradient(180deg, rgba(11, 18, 32, .35) 0%, rgba(11, 18, 32, .55) 55%, var(--ground) 100%),
+            url(/assets/yogg.jpg);
+    }
+}
+
 /* Screenshot grid (gallery.js collapses each era to its first 4) */
 
 .memories {
