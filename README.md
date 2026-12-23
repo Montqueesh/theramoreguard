@@ -130,6 +130,8 @@ That's all. Every count updates itself: the era filter's numbers and the "76 mom
 
 Forever memories go in `forever/index.html`, inside `<section class="block forever-gallery wrap" id="forever">`, in its `<div class="memories">`. Put the screenshots in `assets/forever/` and their thumbnails in `assets/thumbs/forever/`, and use the same `<div class="memory">` block as above, with `href` and `data-full` set to `/assets/forever/your-file.jpg` and `src` to `/assets/thumbs/forever/your-file.jpg`.
 
+Forever is ordered by batch, newest batch first; within a batch, captions.txt order (`captions.txt` is the list of captions that comes with each batch of screenshots). A new batch goes at the top as one block: paste its cards, in that order, right after `<div class="memories">`, above the cards already there. The first four cards in the grid are the ones the page shows before "Show all", so the newest batch's cards come first there, and the viewer's Next button runs in the same order. Moving a card never changes its shareable link.
+
 Until the first memory, the page shows placeholder frames ("Moments we're waiting to capture"). They hide themselves as soon as one memory is in the grid; you don't need to delete them. With one to four memories there's no "Show all" button; it appears from the fifth.
 
 ### Shareable links
