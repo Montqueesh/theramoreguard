@@ -22,6 +22,13 @@
   dialog.setAttribute("aria-label", "Image viewer");
   dialog.innerHTML =
     '<button type="button" class="lightbox__btn lightbox__close" aria-label="Close image viewer">' + icon("M6 6l12 12M18 6 6 18") + "</button>" +
+    // Zoom is a toggle: its name stays "Zoom" and aria-pressed carries the
+    // state. The plus's upright stroke is a path of its own, which style.css
+    // hides while zoomed, leaving a minus.
+    '<button type="button" class="lightbox__btn lightbox__zoom" aria-label="Zoom" aria-pressed="false" aria-disabled="true">' +
+    '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">' +
+    '<path d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.2 15.2 20 20M7.5 10.5h6"/>' +
+    '<path class="lightbox__zoom-plus" d="M10.5 7.5v6"/></svg></button>' +
     '<div class="lightbox__stage">' +
     '<div class="lightbox__spinner" aria-hidden="true"></div>' +
     '<img class="lightbox__img" alt="" draggable="false">' +
@@ -42,6 +49,7 @@
   document.body.appendChild(dialog);
 
   const closeBtn = dialog.querySelector(".lightbox__close");
+  const zoomBtn = dialog.querySelector(".lightbox__zoom");
   const stage = dialog.querySelector(".lightbox__stage");
   const img = dialog.querySelector(".lightbox__img");
   const bar = dialog.querySelector(".lightbox__bar");
@@ -220,6 +228,7 @@
 
     setZoom(false);
     dialog.classList.remove("is-zoomable", "is-error");
+    zoomBtn.setAttribute("aria-disabled", "true"); // until the picture has loaded
     dialog.classList.add("is-loading");
     img.alt = galleryImg.alt;
     caption.textContent = captionEl ? captionEl.textContent.trim() : "";
@@ -247,6 +256,7 @@
       dialog.classList.remove("is-loading");
       dialog.classList.add("is-error");
       status.textContent = "Image " + (index + 1) + " could not be loaded.";
+      updateZoomable();
       preload(index - 1);
       preload(index + 1);
     };
@@ -383,10 +393,14 @@
     dialog.close();
   });
 
-  // Arrow keys browse; Tab cycles through the viewer's buttons only. Listening
-  // on the document keeps this working even if focus has slipped out of the
-  // dialog (a page that loads with an image link can lose it). An arrow with
-  // Alt, Ctrl or Cmd held is the browser's (Alt+Left is Back), so it's left alone.
+  // Arrow keys browse, or pan the picture while it's zoomed (Shift for bigger
+  // steps); +, = and - zoom in and out and Z toggles; Tab cycles through the
+  // viewer's buttons only. Listening on the document keeps this working even
+  // if focus has slipped out of the dialog (a page that loads with an image
+  // link can lose it). A key with Alt, Ctrl or Cmd held is the browser's
+  // (Alt+Left is Back, Ctrl with + or - is its own zoom), so it's left alone.
+  const PAN_STEP = 80; // pixels per arrow press
+  const PAN_KEYS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
   document.addEventListener("keydown", function (e) {
     if (!dialog.open) return;
     // A held Enter repeats. The press that opened the viewer would go on to
@@ -395,16 +409,33 @@
       e.preventDefault();
       return;
     }
+    // Esc zooms out first (the "cancel" listener below) and closes on a second
+    // press. A held Esc repeats, so repeats do nothing: one press, one step.
+    if (e.key === "Escape" && e.repeat) {
+      e.preventDefault();
+      return;
+    }
     const plain = !(e.altKey || e.ctrlKey || e.metaKey);
-    if (e.key === "ArrowLeft" && plain) {
+    const key = e.key.toLowerCase();
+    if (plain && (key === "+" || key === "=" || key === "-" || key === "z")) {
+      e.preventDefault();
+      // A held key repeats too: without this a held Z would flicker.
+      if (!e.repeat) userZoom(key === "z" ? !zoomed : key !== "-");
+    } else if (plain && zoomed && PAN_KEYS[e.key]) {
+      const step = e.shiftKey ? PAN_STEP * 5 : PAN_STEP;
+      e.preventDefault();
+      stage.scrollLeft += PAN_KEYS[e.key][0] * step;
+      stage.scrollTop += PAN_KEYS[e.key][1] * step;
+    } else if (e.key === "ArrowLeft" && plain) {
       e.preventDefault();
       go(-1);
     } else if (e.key === "ArrowRight" && plain) {
       e.preventDefault();
       go(1);
     } else if (e.key === "Tab") {
-      const focusable = [closeBtn, prevBtn, copyBtn, nextBtn].filter(function (b) {
-        return !b.disabled;
+      // In the order they appear; the stage only while it's zoomed (setZoom).
+      const focusable = [closeBtn, zoomBtn, stage, prevBtn, copyBtn, nextBtn].filter(function (b) {
+        return b === stage ? zoomed : !b.disabled;
       });
       const pos = focusable.indexOf(document.activeElement);
       const next = e.shiftKey
@@ -429,7 +460,8 @@
   });
 
   // Zoom: toggle between fit-to-screen and 100% size, keeping the point that
-  // was clicked under the pointer.
+  // was clicked under the pointer. Without a point (the Zoom button, the keys)
+  // it zooms to the picture's centre.
   function setZoom(on, clientX, clientY) {
     if (on === zoomed) return;
     let fx = 0.5;
@@ -441,6 +473,19 @@
     }
     zoomed = on;
     dialog.classList.toggle("is-zoomed", on);
+    zoomBtn.setAttribute("aria-pressed", on ? "true" : "false");
+    // A zoomed picture scrolls inside the stage, and a region that scrolls has
+    // to be reachable by keyboard: the stage is a named Tab stop while zoomed.
+    if (on) {
+      stage.tabIndex = 0;
+      stage.setAttribute("role", "group");
+      stage.setAttribute("aria-label", "Zoomed picture");
+    } else {
+      if (document.activeElement === stage) zoomBtn.focus();
+      stage.removeAttribute("tabindex");
+      stage.removeAttribute("role");
+      stage.removeAttribute("aria-label");
+    }
     if (on) {
       const s = stage.getBoundingClientRect();
       const px = clientX === undefined ? s.width / 2 : clientX - s.left;
@@ -454,16 +499,40 @@
     }
   }
 
-  // Only offer zoom when the original is bigger than it appears on screen.
+  // A zoom the visitor asked for (the picture, the Zoom button, a key), as
+  // opposed to the reset when the picture changes or the viewer closes: it's
+  // refused for a picture with nothing to zoom, and the status line says once
+  // what happened.
+  function userZoom(on, clientX, clientY) {
+    if (on === zoomed || !dialog.classList.contains("is-zoomable")) return;
+    setZoom(on, clientX, clientY);
+    status.textContent = on ? "Zoomed in" : "Zoomed out";
+  }
+
+  // Only offer zoom when the original is bigger than it appears on screen (a
+  // failed original has no size, so it never is). The Zoom button is marked
+  // aria-disabled, not disabled, when there's nothing to zoom: that changes
+  // from picture to picture, and a disabled button would drop the focus.
   function updateZoomable() {
     const bigger = img.naturalWidth > img.clientWidth + 1 || img.naturalHeight > img.clientHeight + 1;
-    dialog.classList.toggle("is-zoomable", zoomed || bigger);
+    const zoomable = dialog.classList.toggle("is-zoomable", zoomed || bigger);
+    zoomBtn.setAttribute("aria-disabled", zoomable ? "false" : "true");
   }
+  zoomBtn.addEventListener("click", function () {
+    userZoom(!zoomed);
+  });
+  // Esc, and a phone's Back gesture: zoom out first, close the next time.
+  dialog.addEventListener("cancel", function (e) {
+    if (!zoomed) return;
+    e.preventDefault();
+    userZoom(false);
+  });
   window.addEventListener("resize", function () {
     if (dialog.open && !zoomed) updateZoomable();
   });
 
-  // Mouse: click toggles zoom. Touch: double-tap toggles zoom.
+  // Mouse: click toggles zoom. Touch: double-tap toggles zoom. (The Zoom
+  // button and the keys do the same for everyone else.)
   // Dragging pans a zoomed image with either. Touch panning is done here rather
   // than by native scrolling so a drag past the edge can't trigger the
   // browser's swipe-back navigation; a second finger hands over to pinch-zoom.
@@ -508,7 +577,7 @@
     const isDoubleTap = now - lastTap.time < 350 &&
       Math.abs(e.clientX - lastTap.x) < 40 && Math.abs(e.clientY - lastTap.y) < 40;
     lastTap = isDoubleTap ? { time: 0, x: 0, y: 0 } : { time: now, x: e.clientX, y: e.clientY };
-    if (isDoubleTap) setZoom(!zoomed, e.clientX, e.clientY);
+    if (isDoubleTap) userZoom(!zoomed, e.clientX, e.clientY);
   });
 
   img.addEventListener("click", function (e) {
@@ -517,7 +586,7 @@
       dragged = false;
       return;
     }
-    if (dialog.classList.contains("is-zoomable")) setZoom(!zoomed, e.clientX, e.clientY);
+    userZoom(!zoomed, e.clientX, e.clientY);
   });
 
   // Swipe left/right to browse. Ignored while zoomed, during a pinch, or when
