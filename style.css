@@ -685,6 +685,15 @@ h3 {
     font-size: 15px;
 }
 
+/* The raid schedule (Home's Forever card, Join's Raiding card) always stacks
+   its facts, one under the other. In a row they wrap or not with the length
+   of "Next raid" (a date, "In progress until ...", or the plain text without
+   JavaScript), so the card would change height from one visit to the next
+   and jump when raid-times.js runs. */
+.schedule {
+    flex-direction: column;
+}
+
 /* A time range never breaks in the middle ("9:00 PM – 12:00 AM ET") */
 .schedule__range {
     white-space: nowrap;
@@ -853,6 +862,30 @@ h3 {
     max-width: 46ch;
     margin: 0;
     color: var(--text-2);
+}
+
+/* Home, Leadership: a link beside the heading ("Our story →"), in the
+   archive's section head. The gap under the heading stays the band's: below
+   the Menu breakpoint the link is 44px tall, which makes the row taller, so
+   the margin shrinks by as much. */
+.band__intro .section-head {
+    margin-bottom: 12px;
+}
+
+.band__intro .section-head .section-title {
+    margin-bottom: 0;
+}
+
+@media (max-width: 999px) {
+    .band__intro .section-head {
+        margin-bottom: 4px;
+    }
+}
+
+@media (max-width: 599px) {
+    .band__intro .section-head {
+        margin-bottom: 0;
+    }
 }
 
 .people {
@@ -1917,10 +1950,16 @@ h3 {
     }
 }
 
-/* Text beside the hero button ("or whisper any member in game") */
+/* Text beside the hero button ("or whisper anyone in <The Theramore Guard> in game") */
 .actions__note {
     align-self: center;
     margin: 0;
+    color: var(--text-2);
+}
+
+/* How to join: the line under the numbered steps ("No Discord? ...") */
+.steps__note {
+    margin: 14px 0 0;
     color: var(--text-2);
 }
 

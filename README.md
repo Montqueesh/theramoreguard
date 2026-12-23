@@ -176,6 +176,8 @@ To change the schedule, edit both the attributes and the visible text next to th
 
 The time range below the days (`9:00 PM – 12:00 AM ET`) is shared by all the nights; if a night has different hours, list it with its own range.
 
+The line under the range, `<dd class="facts__note">Form up 8:30 PM ET · first pull 9 PM</dd>`, is written by hand in Eastern time, with "ET" after the first time. Nothing works it out and the site check doesn't read it, so change it on both pages whenever the start time changes.
+
 The Join page also has a one-line copy in its "Raids" card, marked `data-schedule-summary` (`Tue · Thu · Sun, 9 PM – 12 AM ET.`). Update it to match: the days as written in the schedule, then the times without `:00`.
 
 The site check compares all of this (the two schedules with each other, the text with the attributes, the time zone with its label, the one-line copy and the "Next raid" text with the schedule), so a missed spot fails the check. If nights get different hours, the check's `check_schedule` needs updating too; it says so.
@@ -192,7 +194,13 @@ When a raid won't happen, add its date to `data-raids-skip` on the same `<dl>`, 
 
 "Next raid" then passes over the raid on each listed date and shows the one after it. Nothing else changes: the raid nights and the "Your time" line stay as they are. The site check rejects a date that isn't real or isn't written that way, a date that isn't a raid night (a Friday, say) and a date before `data-raids-start`.
 
-Take out dates that have passed now and then, and the whole attribute once none are left. The site check prints a WARNING when every date in the list has passed.
+Visitors can't see that list, so say it in words too: a note under "Next raid", after `<dd class="facts__value schedule__next">`, on both pages, starting with "No raid":
+
+```html
+<dd class="facts__note">No raid Dec 24 or Dec 31</dd>
+```
+
+Take out dates that have passed now and then, and the whole attribute once none are left; change or remove the note with them. The site check prints a WARNING when every date in the list has passed, and another when a "No raid" note names only dates that have passed.
 
 ### A one-off raid
 
@@ -232,4 +240,4 @@ python3 .github/scripts/site-check.py
 
 Add `--base origin/main` to also check that no memory's shareable link disappears, as GitHub does on pull requests.
 
-It checks the shared header and footer, file paths and their case, every memory and thumbnail, the Content Security Policy rules, links to other sites, shareable links, each page's address tags and scripts, the sitemap, the raid schedule and more, and prints one line per problem. Fix every ERROR; a WARNING (a very large image, the footer year is behind, a one-off raid date that has passed or has the wrong weekday, a list of skipped raid dates that have all passed, a file at the top of the repository that isn't part of the site) is a reminder and doesn't fail. GitHub runs the same check, plus html-validate, on every pull request, so a PR shows a failing "site-check" until it's fixed. Merging into `main` requires that check to pass, so run the site check before you open the PR. AGENTS.md ("Site check") lists everything it covers.
+It checks the shared header and footer, file paths and their case, every memory and thumbnail, the Content Security Policy rules, links to other sites, shareable links, each page's address tags and scripts, the sitemap, the raid schedule and more, and prints one line per problem. Fix every ERROR; a WARNING (a very large image, the footer year is behind, a one-off raid date that has passed or has the wrong weekday, a list of skipped raid dates that have all passed, a "No raid" note whose dates have all passed, a file at the top of the repository that isn't part of the site) is a reminder and doesn't fail. GitHub runs the same check, plus html-validate, on every pull request, so a PR shows a failing "site-check" until it's fixed. Merging into `main` requires that check to pass, so run the site check before you open the PR. AGENTS.md ("Site check") lists everything it covers.

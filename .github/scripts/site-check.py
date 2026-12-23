@@ -32,7 +32,8 @@ Checks (AGENTS.md has the rules behind them):
      real raid dates on or after it, "Next raid" reads the nights and start
      time without JavaScript, and /join/'s short copy agrees with it;
      warns when a hand-written "Next raid" date has passed or its weekday
-     doesn't match its date, and when every skipped date has passed
+     doesn't match its date, when every skipped date has passed, and when
+     a "No raid ..." note names only dates that have passed
  10. Reminders: the footer year
  11. Page head: canonical and og:url are the page's own address, and each
      page loads exactly its own scripts, in <head>, with defer where expected
@@ -1441,12 +1442,20 @@ def check_schedule(pages, today, report):
     # Within a block, the text (what shows without JavaScript) has to agree
     # with the data attributes raid-times.js reads.
     summary_slots = None
-    stale, wrong_day, old_skips = [], [], []
+    stale, wrong_day, old_skips, old_notes = [], [], [], []
     for rel in SCHEDULE_PAGES:
         if rel not in nodes:
             continue
         page, schedule = pages[rel], nodes[rel]
         inside = list(schedule.walk())
+        # A note that says when there's no raid ("No raid Dec 24 or Dec 31",
+        # a .facts__note that starts "No raid") is written by hand next to
+        # data-raids-skip, and is out of date once its dates have passed.
+        for node in inside:
+            if node.has_class("facts__note") and squash(node.content()).lower().startswith("no raid"):
+                dates = [date for date, _ in written_dates(squash(node.content()), today)]
+                if dates and max(dates) < today:
+                    old_notes.append((rel, node.line, squash(node.content()), max(dates)))
         # raid-times.js only looks inside the schedule element.
         for node in page.nodes:
             for name in ("schedule__slot",) + tuple(SCHEDULE_PARTS):
@@ -1643,6 +1652,15 @@ def check_schedule(pages, today, report):
                     'night off is coming up (README.md -> Editing the raid schedule)'.format(
                         raids_skip, latest.isoformat(), today.isoformat()),
                     ["{}:{}".format(r, n) for r, n, _, _ in old_skips])
+
+    if old_notes:
+        rel, line, written, latest = old_notes[0]
+        report.warn("schedule", at(rel, line),
+                    'the note "{}" names only dates that have passed (the last was {}; today is {}, Eastern '
+                    'time; a date with no year is read as the one nearest to today): remove the note on both '
+                    'pages, along with those dates in data-raids-skip (README.md -> Editing the raid '
+                    'schedule)'.format(written, latest.isoformat(), today.isoformat()),
+                    ["{}:{}: {}".format(r, n, w) for r, n, w, _ in old_notes])
 
     # The short copy of the schedule ("Tue · Thu · Sun, 9 PM – 12 AM ET.").
     page = pages[SCHEDULE_SUMMARY_PAGE]
