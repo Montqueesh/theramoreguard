@@ -94,7 +94,10 @@
                          after that day; without JavaScript it shows the text written in it.
                          data-raids-skip lists the raids that won't happen (holidays), as
                          comma-separated Eastern dates: add one for each raid night off, and
-                         take out the ones that have passed now and then. A one-off raid off
+                         take out the ones that have passed now and then. The two notes are
+                         written by hand: change "Form up ... first pull ..." with the times,
+                         and write "No raid ..." for the dates in data-raids-skip, taking it
+                         out with them. A one-off raid off
                          the weekly nights is written in by hand instead, as plain text,
                          without data-raids-start. The same <dl> is on /join/
                          (join/index.html): change both together (the site check compares
@@ -104,11 +107,13 @@
                             <dt class="eyebrow">Raid nights</dt>
                             <dd class="facts__value"><span class="schedule__slot" data-day="tue" data-start="21:00" data-end="24:00" data-zone="America/New_York">Tue</span> · <span class="schedule__slot" data-day="thu" data-start="21:00" data-end="24:00" data-zone="America/New_York">Thu</span> · <span class="schedule__slot" data-day="sun" data-start="21:00" data-end="24:00" data-zone="America/New_York">Sun</span></dd>
                             <dd><span class="schedule__range">9:00 PM – 12:00 AM ET</span></dd>
+                            <dd class="facts__note">Form up 8:30 PM · first pull 9 PM</dd>
                             <dd class="facts__note schedule__local" hidden></dd>
                         </div>
                         <div>
                             <dt class="eyebrow">Next raid</dt>
                             <dd class="facts__value schedule__next">Tue, Thu and Sun, 9 PM ET</dd>
+                            <dd class="facts__note">No raid Dec 24 or Dec 31</dd>
                         </div>
                         <div>
                             <dt class="eyebrow">Loot</dt>
