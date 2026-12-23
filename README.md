@@ -176,7 +176,7 @@ To change the schedule, edit both the attributes and the visible text next to th
 
 The time range below the days (`9:00 PM – 12:00 AM ET`) is shared by all the nights; if a night has different hours, list it with its own range.
 
-The line under the range, `<dd class="facts__note">Form up 8:30 PM · first pull 9 PM</dd>`, is written by hand in Eastern time. Nothing works it out and the site check doesn't read it, so change it on both pages whenever the start time changes.
+The line under the range, `<dd class="facts__note">Form up 8:30 PM ET · first pull 9 PM</dd>`, is written by hand in Eastern time, with "ET" after the first time. Nothing works it out and the site check doesn't read it, so change it on both pages whenever the start time changes.
 
 The Join page also has a one-line copy in its "Raids" card, marked `data-schedule-summary` (`Tue · Thu · Sun, 9 PM – 12 AM ET.`). Update it to match: the days as written in the schedule, then the times without `:00`.
 
