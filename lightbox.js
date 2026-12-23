@@ -184,19 +184,23 @@
     }
     if (opener) opener.focus({ preventScroll: true });
     // A link to another era has hidden that card (eras.js), so it can't take
-    // focus: the era's heading takes it instead.
-    if (leftByLink && document.activeElement !== opener) focusLinkedSection();
+    // focus: the era's heading takes it instead. So does the card's own era
+    // when Back to "All eras" has folded it and the card is past the fold.
+    if (leftByLink && document.activeElement !== opener) {
+      focusLinkedSection(opener ? opener.closest(".block") : null);
+    }
     opener = null;
   });
 
   // Focus the heading of the gallery section the address names (/classic/#tbc,
-  // in any case, as eras.js reads it), without scrolling. The heading only
-  // takes focus for this, so its tabindex goes again once focus moves on.
-  function focusLinkedSection() {
+  // in any case, as eras.js reads it), or of the given section when it names
+  // none, without scrolling. The heading only takes focus for this, so its
+  // tabindex goes again once focus moves on.
+  function focusLinkedSection(fallback) {
     const id = hashSlug();
     const section = Array.prototype.find.call(document.querySelectorAll(".block"), function (s) {
       return s.id.toLowerCase() === id;
-    });
+    }) || fallback;
     const heading = section && section.querySelector("h2, h3");
     if (!heading) return;
     if (!heading.hasAttribute("tabindex")) {
