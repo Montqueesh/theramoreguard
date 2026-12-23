@@ -80,7 +80,7 @@ The site check (see "Before you open a PR") runs both of these checks too.
 | `memory-count.js` | Home and Forever: keeps the memory counts up to date by counting the memories on `/classic/` and `/forever/` |
 | `gallery.js` | Classic and Forever: adds the "Show all N memories" / "Show fewer" button to each gallery section with more than 4 memories. `style.css` hides the rest from the first paint (only with JavaScript on), so their thumbnails aren't downloaded until shown |
 | `eras.js` | Classic only: the era filter buttons ("All eras", "Vanilla", ...) and era links like `/classic/#wotlk`. Picking one era shows all its memories; "All eras" shows the first 4 of each |
-| `lightbox.js` | Classic and Forever: the click-to-enlarge viewer and shareable image links |
+| `lightbox.js` | Classic and Forever: the click-to-enlarge viewer and shareable image links. In the viewer, the Zoom button (top right, beside Close) switches between fit-to-screen and full size, as a click or a double-tap on the picture does. Keys: `+` or `=` zooms in, `-` zooms out, `Z` switches; the arrow keys pan a zoomed picture (Shift for bigger steps) and otherwise go to the previous or next image; `Esc` zooms out first, then closes |
 | `site.webmanifest` | Name and icons used when someone adds the site to their home screen |
 | `assets/vanilla/`, `tbc/`, `wotlk/`, `cataclysm/`, `MoP/`, `forever/` | Gallery screenshots, one folder per expansion (`forever/` for WoW Forever). These are the full-size originals the viewer opens |
 | `assets/thumbs/` | Small copies of the gallery screenshots, shown on the gallery cards and Home's archive cards. Same folders and file names as the originals, always `.jpg` (`assets/MoP/sha1.PNG` → `assets/thumbs/MoP/sha1.jpg`) |
