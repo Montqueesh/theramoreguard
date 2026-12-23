@@ -5,6 +5,10 @@
 // elements, so new memories need no extra markup. Without JavaScript there
 // are no buttons and every section shows.
 //
+// Picking one era, by its button or by a link, also shows all its memories
+// (it sends the section "gallery:expand", which gallery.js acts on); "All
+// eras" keeps each era to its first few, behind "Show all".
+//
 // Links: /classic/#wotlk picks that era. An image link (/classic/#yogg) is
 // opened by lightbox.js, which asks the image's section to expand
 // ("gallery:expand"); this picks that era too, so the image is never hidden.
@@ -61,16 +65,30 @@
 
   let current = null;
 
-  // Show one era (or all with null). From a button press, bring the top of
-  // the gallery back into view if the page was scrolled past it.
+  // Show one era (or all with null). A single era shows all its memories;
+  // going back to "All eras" folds every era to its first few again, as the
+  // page loads, so the full page never fetches every thumbnail at once.
+  // gallery.js does both, on "gallery:expand" and "gallery:collapse". From a
+  // button press, bring the top of the gallery back into view if the page was
+  // scrolled past it.
   function select(section, fromButton) {
-    current = section;
+    const previous = current;
+    current = section; // before the events: the listener below must see it
     buttons.forEach(function (b) {
       b.button.setAttribute("aria-pressed", String(b.section === section));
     });
     sections.forEach(function (s) {
       s.hidden = section !== null && s !== section;
     });
+    if (section) {
+      section.dispatchEvent(new CustomEvent("gallery:expand"));
+    } else if (previous) {
+      // Only when leaving a single era: "All eras" picked again keeps the
+      // sections the visitor opened with "Show all".
+      sections.forEach(function (s) {
+        s.dispatchEvent(new CustomEvent("gallery:collapse"));
+      });
+    }
     if (fromButton && gallery.getBoundingClientRect().top < 0) {
       gallery.scrollIntoView({ block: "start", behavior: "instant" });
     }

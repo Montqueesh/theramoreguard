@@ -8,6 +8,10 @@
 // .js .block .memories:not(.is-expanded) > .memory:nth-child(n+5). This script adds
 // the button and toggles .is-expanded. If it never runs, script.js expands
 // every grid (it looks for the "gallery-ready" class this sets).
+//
+// Other scripts open or close a section by sending it an event instead of
+// touching the class, so the button's label and aria-expanded stay right:
+// "gallery:expand" (lightbox.js, eras.js) and "gallery:collapse" (eras.js).
 (function () {
   "use strict";
 
@@ -44,9 +48,21 @@
       }
     });
 
-    // The viewer asks for this when a shared link points at a hidden memory.
+    // The viewer asks for this when a shared link points at a hidden memory,
+    // and the era filter (eras.js) when the visitor picks a single era.
     section.addEventListener("gallery:expand", function () {
       setExpanded(true);
+    });
+
+    // The era filter asks for this when the visitor goes back to "All eras".
+    // No scrolling here: the filter looks after the page's position. If the
+    // focus is on a card that's about to be hidden, the button takes it.
+    section.addEventListener("gallery:collapse", function () {
+      const card = document.activeElement ? document.activeElement.closest(".memory") : null;
+      const hidesFocus = card !== null && card.parentNode === grid &&
+        Array.prototype.indexOf.call(grid.children, card) >= VISIBLE;
+      setExpanded(false);
+      if (hidesFocus) button.focus({ preventScroll: true });
     });
   });
 

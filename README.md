@@ -78,7 +78,7 @@ The site check (see "Before you open a PR") runs both of these checks too.
 | `raid-times.js` | Home and Join: the raid schedule in the visitor's own time zone and, once raids have a start date, the next raid (see "Editing the raid schedule") |
 | `memory-count.js` | Home and Forever: keeps the memory counts up to date by counting the memories on `/classic/` and `/forever/` |
 | `gallery.js` | Classic and Forever: adds the "Show all N memories" / "Show fewer" button to each gallery section with more than 4 memories. `style.css` hides the rest from the first paint (only with JavaScript on), so their thumbnails aren't downloaded until shown |
-| `eras.js` | Classic only: the era filter buttons ("All eras", "Vanilla", ...) and era links like `/classic/#wotlk` |
+| `eras.js` | Classic only: the era filter buttons ("All eras", "Vanilla", ...) and era links like `/classic/#wotlk`. Picking one era shows all its memories; "All eras" shows the first 4 of each |
 | `lightbox.js` | Classic and Forever: the click-to-enlarge viewer and shareable image links |
 | `site.webmanifest` | Name and icons used when someone adds the site to their home screen |
 | `assets/vanilla/`, `tbc/`, `wotlk/`, `cataclysm/`, `MoP/`, `forever/` | Gallery screenshots, one folder per expansion (`forever/` for WoW Forever). These are the full-size originals the viewer opens |
@@ -136,7 +136,7 @@ Until the first memory, the page shows placeholder frames ("Moments we're waitin
 
 Every gallery image gets a link made from its original's filename (the `data-full` path, or `src` if there's no `data-full`; never the thumbnail's): lowercase, spaces and underscores become dashes, other punctuation is removed, and the extension is dropped. For example, `Ragnaros.PNG` becomes <https://www.theramoreguard.com/classic/#ragnaros>, and `Protector Kaolan-N.jpg` becomes `#protector-kaolan-n`. A Forever image gets a `/forever/#...` link. The viewer's "Copy link" button copies it.
 
-Opening a link expands the image's era, switches the era filter to it and opens the image in the viewer.
+Opening a link expands the image's era, switches the era filter to it and opens the image in the viewer. An era link such as `/classic/#wotlk` does the first two: it picks that era and shows all its memories.
 
 - Links must be unique across the whole page, not just within one folder. If two images would get the same link, or an image's link matches another id on the page (such as an era's `#cataclysm`, or `#forever` on the Forever page), the second one gets no link and the browser console shows an error naming the image. So a screenshot named `forever.png` needs a `data-slug`.
 - To choose a link yourself, add `data-slug` to the `<img>`, for example `data-slug="garrosh-heroic"`: lowercase letters and digits, with hyphens between words.
