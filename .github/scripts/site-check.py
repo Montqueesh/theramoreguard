@@ -29,7 +29,8 @@ Checks (AGENTS.md has the rules behind them):
   9. Raid schedule: the same on Home and /join/, its text agrees with its
      data attributes (days, times, time zone), every part raid-times.js
      needs is there, data-raids-start is a real date, data-raids-skip lists
-     real raid dates on or after it, and /join/'s short copy agrees with it;
+     real raid dates on or after it, "Next raid" reads the nights and start
+     time without JavaScript, and /join/'s short copy agrees with it;
      warns when a hand-written "Next raid" date has passed or its weekday
      doesn't match its date, and when every skipped date has passed
  10. Reminders: the footer year
@@ -1518,6 +1519,7 @@ def check_schedule(pages, today, report):
         # "Next raid": plain text only, because raid-times.js puts back the
         # text it found (as textContent).
         next_raid = parts.get("schedule__next")
+        fallback = None   # with data-raids-start: the text to compare with the slots, below
         if next_raid is not None:
             written = squash(next_raid.content())
             if next_raid.children:
@@ -1538,6 +1540,8 @@ def check_schedule(pages, today, report):
                         break
                 if dates and max(date for date, _ in dates) < today:
                     stale.append((rel, next_raid.line, written, max(date for date, _ in dates)))
+            elif raids_start is not None:
+                fallback = written
 
         if not slots:
             report.error("schedule", at(rel, schedule.line), "the raid schedule has no .schedule__slot")
@@ -1597,6 +1601,18 @@ def check_schedule(pages, today, report):
             continue
         if rel == SCHEDULE_SUMMARY_PAGE:
             summary_slots = ([squash(s.content()) for s in slots], start, end, label)
+        # With data-raids-start set, raid-times.js works out "Next raid", and
+        # the text in the HTML is what shows without JavaScript: the nights in
+        # slot order and the start time ("Tue, Thu and Sun, 9 PM ET").
+        if fallback is not None:
+            days = [squash(s.content()) for s in slots]
+            nights = " and ".join(([", ".join(days[:-1])] if days[:-1] else []) + days[-1:])
+            wanted = "{}, {} {}".format(nights, clock(start, short=True), label)
+            if fallback != wanted:
+                report.error("schedule", at(rel, next_raid.line),
+                             '"Next raid" reads "{}" in the HTML, but the schedule\'s slots give "{}": with '
+                             'data-raids-start set, that text is what shows without JavaScript, so it lists '
+                             'the nights in order and the start time'.format(fallback, wanted))
 
     if wrong_day:
         rel, line, written, date, weekday = wrong_day[0]
