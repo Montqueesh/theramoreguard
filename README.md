@@ -19,15 +19,16 @@ New to the repo? Start here.
   npx html-validate@8.18.2 index.html about/index.html join/index.html classic/index.html forever/index.html 404.html
   ```
 
-  `--base origin/main` adds the memory check GitHub runs on pull requests, so `git fetch` first.
+  `--base origin/main` adds the memory check GitHub runs on pull requests, so `git fetch` first. If a page's content changed, bump its date in `sitemap.xml` too (see [Before you open a PR](#before-you-open-a-pr)).
 - **Merging:** `main` is protected. A PR needs the `site-check` check to pass and a review from the code owner, Montqueesh (see `.github/CODEOWNERS`), before it can merge. Merging to `main` puts the change on the live site within a minute or two.
 - **Commit as yourself**, ideally with your GitHub noreply address (GitHub Settings → Emails → "Keep my email addresses private"), so your personal email stays out of the public history. Don't write email addresses in any file: the site check rejects them.
 - **Adding memories:** follow [Adding a new memory](#adding-a-new-memory). Before a screenshot goes in, check it:
-  - Crop or paint out overlays that aren't part of the scene: FN key prompts, "Screen Captured" messages, voice-chat name labels. If one sits over a player or the subject, ask for a clean retake instead of painting over it.
+  - Overlays that aren't part of the scene (FN key prompts, "Screen Captured" messages, voice-chat name labels): crop them off when they sit at an edge. If one covers a character, ask for a clean retake instead of painting over it. Paint something out only if the repair still looks clean at 200% zoom.
   - Read any chat in the shot, and remove anything with personal information.
   - Other players' names in crowd shots are OK, unless someone asks for theirs to be taken out.
   - Give it a unique file name in lowercase with hyphens (`theramore-docks.png`): it becomes the image's shareable link.
-  - Make its thumbnail as documented (step 2 of [Adding a new memory](#adding-a-new-memory)); the site check verifies its size.
+  - Prepare the file and make its thumbnail as documented (steps 1 and 2 of [Adding a new memory](#adding-a-new-memory)); the site check verifies the thumbnail's size.
+  - Put the card in the right place: on `/forever/` a new batch goes at the top ([Adding a Forever memory](#adding-a-forever-memory)).
 - **Removing a memory** (or renaming its file, which changes its link): the site check deliberately fails when a memory's shareable link disappears, so that a removal is always confirmed. Ask Montqueesh first, because only the owner can merge that PR.
 - **Things that aren't in the repo:**
   - The backlog: [GitHub Issues](https://github.com/Montqueesh/theramoreguard/issues) on this repository.
@@ -95,7 +96,11 @@ The site check (see "Before you open a PR") runs both of these checks too.
 
 ## Adding a new memory
 
-1. Put the screenshot in the matching expansion folder, for example `assets/MoP/`. Give it a clear, unique filename, because the filename becomes the image's shareable link (see below). Keep it at most 2560 pixels wide (scale larger screenshots down) and strip its metadata (EXIF, GPS, comments) before adding it. This is the original, the full-size picture the viewer opens.
+1. Put the screenshot in the matching expansion folder, for example `assets/MoP/`. Give it a clear, unique filename, because the filename becomes the image's shareable link (see below). This is the original, the full-size picture the viewer opens, so prepare it before it's added (once it's in the repository an original isn't edited again; AGENTS.md, "Gallery"):
+   - Scale it down to at most 2560 pixels wide if it's larger. Never scale one up.
+   - Strip its metadata (EXIF, GPS, comments).
+   - Crop off overlays at the edges (key prompts, "Screen Captured", voice-chat labels). If an overlay covers a character, ask for a retake. Repair a screenshot (paint something out) only if the result looks clean at 200% zoom.
+   - A screenshot that needed no scaling or editing keeps its own format. Save one you scaled or edited as PNG, which loses nothing; use JPEG, quality 90, only when that PNG would be over 3 MB (the site check warns about originals over 3 MB).
 2. Make its thumbnail, the small copy shown on the gallery card. Cards show a 16:9 crop, so the thumbnail is just big enough to fill an 800x450 box, keeping the screenshot's shape: 800 pixels wide for a 16:9 or narrower screenshot, 450 pixels tall for a wider one (a 1900x900 screenshot gets a 950x450 thumbnail). It's never made bigger than the screenshot: one too small to fill the box keeps its own size. JPEG quality 80, progressive, no metadata. Save it in `assets/thumbs/` in the same folder with the same name, ending in `.jpg`: `assets/MoP/garrosh.png` gets `assets/thumbs/MoP/garrosh.jpg`. With the free [ImageMagick](https://imagemagick.org) installed, this command (in PowerShell or Command Prompt, from the repository folder) makes it; change the two paths:
 
    ```
@@ -103,13 +108,13 @@ The site check (see "Before you open a PR") runs both of these checks too.
    ```
 
    `"800x450^>"` (with the quotes) fills the 800x450 box and only ever shrinks. Never edit or replace the original to make the thumbnail.
-3. In `classic/index.html`, find that era's section (for example `<section class="block era" id="MoP" ...>`) and copy one of its `<div class="memory">` blocks. Paste the copy where the new memory should appear in the grid.
+3. In `classic/index.html`, find that era's section (for example `<section class="block era" id="MoP" ...>`) and copy one of its `<div class="memory">` blocks. Paste the copy where the new memory should appear in the grid. The first four cards of a section are the ones that show before "Show all". (Forever has its own order: see [Adding a Forever memory](#adding-a-forever-memory).)
 4. Change these in the copy:
    - `href` on the `<a>` and `data-full` on the `<img>`: both the path to the original screenshot, starting with `/assets/` and matching the filename's upper and lower case exactly. Write a space in the filename as `%20` (`Hyjal 2.PNG` is `/assets/tbc/Hyjal%202.PNG`). Avoid `%` in filenames; if one has it, write it as `%25`, because a bare `%` breaks the viewer and shareable links for the whole page (the site check rejects it).
    - `src`: the path to the thumbnail, `/assets/thumbs/...`, also with exact case (`/assets/thumbs/tbc/Hyjal%202.jpg`).
    - `width` and `height`: the thumbnail's size in pixels, for example `800` and `450`, or `950` and `450` for a wider screenshot (right-click the file > Properties > Details on Windows). The page uses them to keep the image's space reserved while it loads.
-   - `alt`: a short description of what the screenshot shows, for screen readers and for when the image can't load.
-   - the `<p>` caption shown under the image.
+   - `alt`: one descriptive sentence saying what the screenshot shows and naming the characters you can see in it, for screen readers and for when the image can't load. The Forever ones mostly run 100 to 200 characters. It describes the picture; it doesn't repeat the caption.
+   - the `<p>` caption shown under the image: what happened, in a few words.
 
 Example, for a new screenshot saved as `assets/MoP/garrosh.png`, with its thumbnail at `assets/thumbs/MoP/garrosh.jpg`:
 
@@ -241,5 +246,7 @@ python3 .github/scripts/site-check.py
 ```
 
 Add `--base origin/main` to also check that no memory's shareable link disappears, as GitHub does on pull requests.
+
+If the change alters what a page says or shows (new memories, new copy), set that page's `<lastmod>` in `sitemap.xml` to today's date, written `YYYY-MM-DD`. New memories change two pages: their gallery page and Home, whose "Memories in the archive" count goes up. The site check can't tell whether a date is due, so this one is on you.
 
 It checks the shared header and footer, file paths and their case, every memory and thumbnail, the Content Security Policy rules, links to other sites, shareable links, each page's address tags and scripts, the sitemap, the raid schedule and more, and prints one line per problem. Fix every ERROR; a WARNING (a very large image, the footer year is behind, a one-off raid date that has passed or has the wrong weekday, a list of skipped raid dates that have all passed, a "No raid" note whose dates have all passed, a file at the top of the repository that isn't part of the site) is a reminder and doesn't fail. GitHub runs the same check, plus html-validate, on every pull request, so a PR shows a failing "site-check" until it's fixed. Merging into `main` requires that check to pass, so run the site check before you open the PR. AGENTS.md ("Site check") lists everything it covers.
