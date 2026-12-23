@@ -685,6 +685,15 @@ h3 {
     font-size: 15px;
 }
 
+/* The raid schedule (Home's Forever card, Join's Raiding card) always stacks
+   its facts, one under the other. In a row they wrap or not with the length
+   of "Next raid" (a date, "In progress until ...", or the plain text without
+   JavaScript), so the card would change height from one visit to the next
+   and jump when raid-times.js runs. */
+.schedule {
+    flex-direction: column;
+}
+
 /* A time range never breaks in the middle ("9:00 PM – 12:00 AM ET") */
 .schedule__range {
     white-space: nowrap;
