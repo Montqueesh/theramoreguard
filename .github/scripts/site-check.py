@@ -1529,7 +1529,9 @@ def check_schedule(pages, today, report):
                              "<dd class=\"facts__note\"> after it".format(next_raid.children[0].tag))
             elif not written:
                 report.error("schedule", at(rel, next_raid.line),
-                             '"Next raid" (.schedule__next) is empty; write TBD, or the one-off raid\'s date and time')
+                             '"Next raid" (.schedule__next) is empty; write the nights and start time ("Tue, Thu '
+                             'and Sun, 9 PM ET") when data-raids-start is set, a one-off raid\'s date and time, '
+                             'or TBD while raids have no start date')
             elif raids_start is None and written.upper() != "TBD":
                 # A one-off raid written in by hand: its weekday has to be
                 # that date's, and a reminder is due once the date has passed.
@@ -1618,16 +1620,19 @@ def check_schedule(pages, today, report):
         rel, line, written, date, weekday = wrong_day[0]
         report.warn("schedule", at(rel, line),
                     '"Next raid" reads "{}", but {} is a {}, not a {}: fix the weekday or the date on both pages '
-                    '(a date with no year is read as the one nearest to today, {}; if that raid is over, set '
-                    '"Next raid" back to "TBD")'.format(written, date.isoformat(), WEEKDAY_NAMES[date.weekday()],
+                    '(a date with no year is read as the one nearest to today, {}; if that raid is over, put '
+                    'data-raids-start and the nights and start time back, or write "TBD" if the regular raids '
+                    'aren\'t running)'.format(written, date.isoformat(), WEEKDAY_NAMES[date.weekday()],
                                                         WEEKDAY_NAMES[weekday], today.isoformat()),
                     ["{}:{}: {}".format(r, n, w) for r, n, w, _, _ in wrong_day])
     if stale:
         rel, line, written, date = stale[0]
         report.warn("schedule", at(rel, line),
                     '"Next raid" still reads "{}", and that date has passed ({}; today is {}, Eastern time): '
-                    'set it back to "TBD" or add data-raids-start, and remove its note, on both pages '
-                    '(README.md -> Editing the raid schedule)'.format(written, date.isoformat(), today.isoformat()),
+                    'if the regular raids are running, put data-raids-start and the nights and start time '
+                    '("Tue, Thu and Sun, 9 PM ET") back; if they aren\'t, write "TBD". Remove its note too, on '
+                    'both pages (README.md -> Editing the raid schedule)'.format(
+                        written, date.isoformat(), today.isoformat()),
                     ["{}:{}: {}".format(r, n, w) for r, n, w, _ in stale])
 
     if old_skips:

@@ -196,7 +196,7 @@ Take out dates that have passed now and then, and the whole attribute once none 
 
 ### A one-off raid
 
-For a one-off raid that isn't on a weekly night (a launch raid on a Wednesday, say), take `data-raids-start` out and write the date and time by hand into `<dd class="facts__value schedule__next">` on both pages, with any detail in a `<dd class="facts__note">` after it. Keep the value plain text: `raid-times.js` puts back the text it found on load, so tags inside it would be lost. Afterwards, put `data-raids-start` and the usual text back (or "TBD", if the regular raids haven't started), and remove the note; the site check prints a WARNING once the written date has passed, and also if the weekday you wrote isn't that date's.
+For a one-off raid that isn't on a weekly night (a launch raid on a Wednesday, say), take `data-raids-start` out and write the date and time by hand into `<dd class="facts__value schedule__next">` on both pages, with any detail in a `<dd class="facts__note">` after it. Keep the value plain text: `raid-times.js` puts back the text it found on load, so tags inside it would be lost. Afterwards, put `data-raids-start` and the usual text back if the regular raids are running, or write "TBD" if they aren't, and remove the note; the site check prints a WARNING once the written date has passed, and also if the weekday you wrote isn't that date's.
 
 ## Old links
 
