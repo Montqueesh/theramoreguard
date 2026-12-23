@@ -1679,10 +1679,11 @@ h3 {
 /* Tablets, phones held sideways and narrow desktop windows: the text reaches
    further across the screenshots than on wider screens, over bright spots
    the usual shades have already faded out by, so both shades stay darker
-   further to the right. Home's rule runs to 819px because its lede passes
-   the bright spot later, and later still in a window with a scrollbar
-   (the page is then about 15px narrower than the width tested here). */
-@media (min-width: 600px) and (max-width: 767px) {
+   further to the right. Each rule ends where the usual shade reads well
+   again in a window with a scrollbar, where the page is about 15px
+   narrower than the width tested here: 782px for the bands, 819px for
+   Home's lede. */
+@media (min-width: 600px) and (max-width: 782px) {
     .era-band {
         --band-shade: linear-gradient(90deg, var(--ground) 0%, rgba(11, 18, 32, .7) 75%, rgba(11, 18, 32, .2) 100%);
     }
