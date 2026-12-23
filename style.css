@@ -855,6 +855,30 @@ h3 {
     color: var(--text-2);
 }
 
+/* Home, Leadership: a link beside the heading ("Our story →"), in the
+   archive's section head. The gap under the heading stays the band's: below
+   the Menu breakpoint the link is 44px tall, which makes the row taller, so
+   the margin shrinks by as much. */
+.band__intro .section-head {
+    margin-bottom: 12px;
+}
+
+.band__intro .section-head .section-title {
+    margin-bottom: 0;
+}
+
+@media (max-width: 999px) {
+    .band__intro .section-head {
+        margin-bottom: 4px;
+    }
+}
+
+@media (max-width: 599px) {
+    .band__intro .section-head {
+        margin-bottom: 0;
+    }
+}
+
 .people {
     display: flex;
     flex: 2 1 480px;
