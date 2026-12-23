@@ -2331,6 +2331,46 @@ html.lightbox-open .to-top {
     z-index: 2;
 }
 
+/* Zoom toggle (lightbox.js), left of Close at every width: the row under the
+   picture has no room for a fifth control on phones. Filled while zoomed, with
+   the plus turned into a minus; dimmed when the picture has nothing to zoom. */
+.lightbox__zoom {
+    position: absolute;
+    top: 14px;
+    right: 84px;
+    z-index: 2;
+}
+
+.lightbox__zoom[aria-pressed="true"] {
+    background-color: var(--brass);
+    color: var(--ground);
+}
+
+.lightbox__zoom[aria-pressed="true"] .lightbox__zoom-plus {
+    display: none;
+}
+
+.lightbox__zoom[aria-disabled="true"],
+.lightbox__zoom[aria-disabled="true"]:hover {
+    background-color: rgba(17, 26, 44, 0.8);
+    color: var(--brass);
+    opacity: 0.3;
+    cursor: default;
+}
+
+@media (max-width: 699px) {
+    .lightbox__zoom {
+        top: 10px;
+        right: 68px;
+    }
+}
+
+/* While zoomed the stage takes keyboard focus (it scrolls). It fills the
+   screen, so its focus ring is drawn inside its edge, where it can be seen. */
+.lightbox__stage:focus-visible {
+    outline-offset: -3px;
+}
+
 .lightbox__status {
     position: absolute;
     width: 1px;
