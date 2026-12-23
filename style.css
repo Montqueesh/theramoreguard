@@ -1917,10 +1917,16 @@ h3 {
     }
 }
 
-/* Text beside the hero button ("or whisper any member in game") */
+/* Text beside the hero button ("or whisper anyone in <The Theramore Guard> in game") */
 .actions__note {
     align-self: center;
     margin: 0;
+    color: var(--text-2);
+}
+
+/* How to join: the line under the numbered steps ("No Discord? ...") */
+.steps__note {
+    margin: 14px 0 0;
     color: var(--text-2);
 }
 
