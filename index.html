@@ -89,13 +89,17 @@
                     <p class="realm__text">Casual RP events, plenty of world PvP and battlegrounds, leveling together, dungeon groups, and raiding.</p>
                     <!-- Raid nights in Eastern time (the text is what shows without JavaScript).
                          Each slot's data attributes drive the visitor's local time in
-                         raid-times.js; keep them in step with the text. To show the next raid
-                         instead of TBD, add data-raids-start="YYYY-MM-DD" (an Eastern date)
-                         to this <dl>. A one-off raid off the weekly nights is written in by
-                         hand instead, as plain text, without data-raids-start. The same <dl>
-                         is on /join/ (join/index.html): change both together (the site check
-                         compares them). -->
-                    <dl class="facts facts--row schedule">
+                         raid-times.js; keep them in step with the text. data-raids-start (an
+                         Eastern date, YYYY-MM-DD) makes "Next raid" show the next raid on or
+                         after that day; without JavaScript it shows the text written in it.
+                         data-raids-skip lists the raids that won't happen (holidays), as
+                         comma-separated Eastern dates: add one for each raid night off, and
+                         take out the ones that have passed now and then. A one-off raid off
+                         the weekly nights is written in by hand instead, as plain text,
+                         without data-raids-start. The same <dl> is on /join/
+                         (join/index.html): change both together (the site check compares
+                         them). -->
+                    <dl class="facts facts--row schedule" data-raids-start="2026-12-22" data-raids-skip="2026-12-24,2026-12-31">
                         <div>
                             <dt class="eyebrow">Raid nights</dt>
                             <dd class="facts__value"><span class="schedule__slot" data-day="tue" data-start="21:00" data-end="24:00" data-zone="America/New_York">Tue</span> · <span class="schedule__slot" data-day="thu" data-start="21:00" data-end="24:00" data-zone="America/New_York">Thu</span> · <span class="schedule__slot" data-day="sun" data-start="21:00" data-end="24:00" data-zone="America/New_York">Sun</span></dd>
@@ -104,7 +108,7 @@
                         </div>
                         <div>
                             <dt class="eyebrow">Next raid</dt>
-                            <dd class="facts__value schedule__next">TBD</dd>
+                            <dd class="facts__value schedule__next">Tue, Thu and Sun, 9 PM ET</dd>
                         </div>
                         <div>
                             <dt class="eyebrow">Loot</dt>

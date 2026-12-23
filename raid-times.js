@@ -7,9 +7,12 @@
 // from that wall-clock time, so daylight saving in either time zone, a raid
 // that lands on a different weekday locally and an end at midnight all come
 // out right. Nothing ticks: it runs at load and when the tab is shown again.
-// "Next raid" (.schedule__next) stays as written (TBD) until the schedule has a
+// "Next raid" (.schedule__next) stays as written until the schedule has a
 // data-raids-start="YYYY-MM-DD" attribute (an Eastern date); then it shows the
 // date and local time of the next raid, or "In progress until ..." during one.
+// Raids that won't happen (holidays) are listed in data-raids-skip, as
+// comma-separated Eastern dates ("2026-12-24,2026-12-31"): "Next raid" passes
+// over a raid that starts on one of them. Nothing else reads that list.
 (function () {
   "use strict";
 
@@ -93,7 +96,8 @@
 
   // Occurrences of a slot whose raid hasn't ended yet, in date order, starting
   // from the zone's calendar date `fromMs` falls on (one day earlier too, for
-  // a raid that began yesterday and is still going).
+  // a raid that began yesterday and is still going). Each carries its
+  // calendar date in the slot's zone, "YYYY-MM-DD", for data-raids-skip.
   function occurrences(slot, fromMs, count) {
     const today = wallClock(slot.zone, fromMs);
     const base = Date.UTC(today.y, today.mo - 1, today.d);
@@ -106,7 +110,7 @@
       const d = date.getUTCDate();
       const start = zonedToUtc(slot.zone, y, mo, d, slot.start);
       const end = zonedToUtc(slot.zone, y, mo, d, slot.end);
-      if (end > fromMs) found.push({ start: start, end: end });
+      if (end > fromMs) found.push({ start: start, end: end, date: date.toISOString().slice(0, 10) });
     }
     return found;
   }
@@ -183,17 +187,23 @@
       localLine.hidden = false;
     }
 
-    // "Next raid", once raids have a start date.
+    // "Next raid", once raids have a start date: the soonest raid that isn't
+    // on a skipped date. Each skipped date can cost a slot one occurrence, so
+    // ask for that many more.
     const startDate = /^(\d{4})-(\d{2})-(\d{2})$/.exec(schedule.dataset.raidsStart || "");
     if (!startDate) {
       nextLine.textContent = nextDefault;
       return;
     }
+    const skipped = (schedule.dataset.raidsSkip || "").split(",").map(function (date) {
+      return date.trim();
+    });
     let soonest = null;
     slots.forEach(function (slot) {
       const firstDay = zonedToUtc(slot.zone, Number(startDate[1]), Number(startDate[2]), Number(startDate[3]), 0);
-      occurrences(slot, Math.max(now, firstDay), 2).forEach(function (occ) {
-        if (occ.start >= firstDay && (!soonest || occ.start < soonest.start)) soonest = occ;
+      occurrences(slot, Math.max(now, firstDay), 2 + skipped.length).forEach(function (occ) {
+        if (occ.start < firstDay || skipped.indexOf(occ.date) >= 0) return;
+        if (!soonest || occ.start < soonest.start) soonest = occ;
       });
     });
     if (!soonest) {

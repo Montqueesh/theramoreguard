@@ -178,11 +178,25 @@ The time range below the days (`9:00 PM – 12:00 AM ET`) is shared by all the n
 
 The Join page also has a one-line copy in its "Raids" card, marked `data-schedule-summary` (`Tue · Thu · Sun, 9 PM – 12 AM ET.`). Update it to match: the days as written in the schedule, then the times without `:00`.
 
-The site check compares all of this (the two schedules with each other, the text with the attributes, the time zone with its label, and the one-line copy with the schedule), so a missed spot fails the check. If nights get different hours, the check's `check_schedule` needs updating too; it says so.
+The site check compares all of this (the two schedules with each other, the text with the attributes, the time zone with its label, the one-line copy and the "Next raid" text with the schedule), so a missed spot fails the check. If nights get different hours, the check's `check_schedule` needs updating too; it says so.
 
-"Next raid" shows "TBD" until raids have a start date. Then add `data-raids-start="YYYY-MM-DD"` (an Eastern date, written exactly like `2027-01-05`) to the `<dl class="facts facts--row schedule">` on both pages, and it shows the next raid on or after that date in the visitor's time, or "In progress until ..." during one.
+"Next raid" is worked out from `data-raids-start="YYYY-MM-DD"` on the `<dl class="facts facts--row schedule">`: the day the regular raids began, as an Eastern date written exactly like `2026-12-22`, the same on both pages. It shows the next raid on or after that date in the visitor's time, or "In progress until ..." during one. The text written in `<dd class="facts__value schedule__next">` (`Tue, Thu and Sun, 9 PM ET`) is what shows without JavaScript. Update it when the nights or the start time change: the nights in order, then the start time without `:00` (the site check compares it with the raid nights). Without `data-raids-start`, "Next raid" simply shows that text: write "TBD" there if raids ever have no start date.
 
-For a one-off raid that isn't on a weekly night (a launch raid on a Wednesday, say), leave `data-raids-start` out and write the date and time by hand into `<dd class="facts__value schedule__next">` on both pages, with any detail in a `<dd class="facts__note">` after it. Keep the value plain text: `raid-times.js` puts back the text it found on load, so tags inside it would be lost. Afterwards, set it back to "TBD" or add `data-raids-start`, and remove the note; the site check prints a WARNING once the written date has passed, and also if the weekday you wrote isn't that date's.
+### A raid night off (holidays)
+
+When a raid won't happen, add its date to `data-raids-skip` on the same `<dl>`, on both pages: Eastern dates written `YYYY-MM-DD`, with commas between them. Christmas Eve and New Year's Eve 2026, both Thursdays:
+
+```html
+<dl class="facts facts--row schedule" data-raids-start="2026-12-22" data-raids-skip="2026-12-24,2026-12-31">
+```
+
+"Next raid" then passes over the raid on each listed date and shows the one after it. Nothing else changes: the raid nights and the "Your time" line stay as they are. The site check rejects a date that isn't real or isn't written that way, a date that isn't a raid night (a Friday, say) and a date before `data-raids-start`.
+
+Take out dates that have passed now and then, and the whole attribute once none are left. The site check prints a WARNING when every date in the list has passed.
+
+### A one-off raid
+
+For a one-off raid that isn't on a weekly night (a launch raid on a Wednesday, say), take `data-raids-start` out and write the date and time by hand into `<dd class="facts__value schedule__next">` on both pages, with any detail in a `<dd class="facts__note">` after it. Keep the value plain text: `raid-times.js` puts back the text it found on load, so tags inside it would be lost. Afterwards, put `data-raids-start` and the usual text back if the regular raids are running, or write "TBD" if they aren't, and remove the note; the site check prints a WARNING once the written date has passed, and also if the weekday you wrote isn't that date's.
 
 ## Old links
 
@@ -218,4 +232,4 @@ python3 .github/scripts/site-check.py
 
 Add `--base origin/main` to also check that no memory's shareable link disappears, as GitHub does on pull requests.
 
-It checks the shared header and footer, file paths and their case, every memory and thumbnail, the Content Security Policy rules, links to other sites, shareable links, each page's address tags and scripts, the sitemap, the raid schedule and more, and prints one line per problem. Fix every ERROR; a WARNING (a very large image, the footer year is behind, a one-off raid date that has passed or has the wrong weekday, a file at the top of the repository that isn't part of the site) is a reminder and doesn't fail. GitHub runs the same check, plus html-validate, on every pull request, so a PR shows a failing "site-check" until it's fixed. Merging into `main` requires that check to pass, so run the site check before you open the PR. AGENTS.md ("Site check") lists everything it covers.
+It checks the shared header and footer, file paths and their case, every memory and thumbnail, the Content Security Policy rules, links to other sites, shareable links, each page's address tags and scripts, the sitemap, the raid schedule and more, and prints one line per problem. Fix every ERROR; a WARNING (a very large image, the footer year is behind, a one-off raid date that has passed or has the wrong weekday, a list of skipped raid dates that have all passed, a file at the top of the repository that isn't part of the site) is a reminder and doesn't fail. GitHub runs the same check, plus html-validate, on every pull request, so a PR shows a failing "site-check" until it's fixed. Merging into `main` requires that check to pass, so run the site check before you open the PR. AGENTS.md ("Site check") lists everything it covers.
