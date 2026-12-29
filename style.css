@@ -1999,9 +1999,23 @@ h3 {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
 }
 
-/* Raid progress: About's friends boxes on a grid (three columns, then two,
-   then one), each boss's name on the left and "Killed" or "Not yet" on the
-   right. The words carry the state; the brass only repeats it. */
+/* Raid progress: one .raid block per raid, with the raid and its count beside
+   its logs link, then its bosses in About's friends boxes on a grid (three
+   columns, then two, then one), the name on the left and "Killed" or "Not
+   yet" on the right. The words carry the state; the brass only repeats it.
+   On phones the boxes join into one compact list per raid. */
+.raid + .raid {
+    margin-top: 40px;
+}
+
+.raid .section-head {
+    margin-bottom: 16px;
+}
+
+.raid .friends__title {
+    margin-bottom: 0;
+}
+
 .bosses {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
@@ -2034,12 +2048,34 @@ h3 {
         padding: 8px 0;
     }
 
+    .raid + .raid {
+        margin-top: 24px;
+    }
+
+    .raid .section-head {
+        gap: 0;
+        margin-bottom: 4px;
+    }
+
+    .raid .friends__title {
+        font-size: 18px;
+    }
+
     .bosses {
-        gap: 6px;
+        gap: 0;
+        border: 1px solid var(--line);
+        border-radius: 8px;
     }
 
     .bosses li {
-        padding: 7px 14px;
+        padding: 4px 14px;
+        border-width: 0 0 1px;
+        border-radius: 0;
+        background: none;
+    }
+
+    .bosses li:last-child {
+        border-bottom: 0;
     }
 }
 

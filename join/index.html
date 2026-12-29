@@ -130,31 +130,51 @@
         </div>
 
         <section class="section section--pillars wrap" aria-labelledby="progress-title">
-            <div class="section-head">
-                <h2 class="section-title" id="progress-title">Raid progress</h2>
-                <a class="more-link" href="https://forever.warcraftlogs.com/guild/progress/845118" target="_blank" referrerpolicy="no-referrer" rel="noopener noreferrer">Full logs on Warcraft Logs <span aria-hidden="true">→</span></a>
+            <h2 class="section-title" id="progress-title">Raid progress</h2>
+            <!-- One .raid block per raid, earlier raid first. Updated by hand after a raid
+                 night with a new kill: change the boss's <span>Not yet</span> to
+                 <span class="bosses__killed">Killed</span>, the count in the heading above
+                 the list, and that raid's line on Home's WoW Forever card (index.html).
+                 The site check compares all three. The bosses are in the order Warcraft
+                 Logs lists them; a raid's logs link ends in its own ?zone= number. -->
+            <div class="raid">
+                <div class="section-head">
+                    <h3 class="friends__title" data-raid-progress>Barrow Deeps, Normal: 7 of 9 bosses</h3>
+                    <a class="more-link" href="https://forever.warcraftlogs.com/guild/progress/845118?zone=3003" aria-label="Full logs on Warcraft Logs: Barrow Deeps" target="_blank" referrerpolicy="no-referrer" rel="noopener noreferrer">Full logs on Warcraft Logs <span aria-hidden="true">→</span></a>
+                </div>
+                <ol class="friends bosses">
+                    <li>Chillhowl <span class="bosses__killed">Killed</span></li>
+                    <li>Elder Tangleclaw <span class="bosses__killed">Killed</span></li>
+                    <li>Khalith the Dreadspinner <span class="bosses__killed">Killed</span></li>
+                    <li>Well of Sorrow <span class="bosses__killed">Killed</span></li>
+                    <li>Amethrax <span class="bosses__killed">Killed</span></li>
+                    <li>Del'lynar Songwood <span class="bosses__killed">Killed</span></li>
+                    <li>Ravus and Darlissa <span class="bosses__killed">Killed</span></li>
+                    <li>Sonya Darkhallow <span>Not yet</span></li>
+                    <li>Umbrinoth <span>Not yet</span></li>
+                </ol>
             </div>
-            <!-- Updated by hand after a raid night with a new kill: change the boss's
-                 <span>Not yet</span> to <span class="bosses__killed">Killed</span>, the
-                 count in the line below, and the count on Home's WoW Forever card
-                 (index.html). The site check compares all three. The bosses are in the
-                 order Warcraft Logs lists them. -->
-            <p class="section-intro" data-raid-progress>Hyjal Summit, Normal: 10 of 13 bosses</p>
-            <ol class="friends bosses">
-                <li>Bandalar, Summit Guardian <span class="bosses__killed">Killed</span></li>
-                <li>Old Gloomlurker <span class="bosses__killed">Killed</span></li>
-                <li>Gharalis the Abyssal <span class="bosses__killed">Killed</span></li>
-                <li>Kathris the Haunted <span class="bosses__killed">Killed</span></li>
-                <li>Ancient of Decay <span class="bosses__killed">Killed</span></li>
-                <li>Time-Lost Battalion <span class="bosses__killed">Killed</span></li>
-                <li>Sylvestris Dusksong <span class="bosses__killed">Killed</span></li>
-                <li>Anara Chillwind <span class="bosses__killed">Killed</span></li>
-                <li>Elder Minderel <span class="bosses__killed">Killed</span></li>
-                <li>Tracker Stillwind <span class="bosses__killed">Killed</span></li>
-                <li>Council of Thorns <span>Not yet</span></li>
-                <li>Nythus the Dreambound <span>Not yet</span></li>
-                <li>The Wild King <span>Not yet</span></li>
-            </ol>
+            <div class="raid">
+                <div class="section-head">
+                    <h3 class="friends__title" data-raid-progress>Hyjal Summit, Normal: 10 of 13 bosses</h3>
+                    <a class="more-link" href="https://forever.warcraftlogs.com/guild/progress/845118?zone=3002" aria-label="Full logs on Warcraft Logs: Hyjal Summit" target="_blank" referrerpolicy="no-referrer" rel="noopener noreferrer">Full logs on Warcraft Logs <span aria-hidden="true">→</span></a>
+                </div>
+                <ol class="friends bosses">
+                    <li>Bandalar, Summit Guardian <span class="bosses__killed">Killed</span></li>
+                    <li>Old Gloomlurker <span class="bosses__killed">Killed</span></li>
+                    <li>Gharalis the Abyssal <span class="bosses__killed">Killed</span></li>
+                    <li>Kathris the Haunted <span class="bosses__killed">Killed</span></li>
+                    <li>Ancient of Decay <span class="bosses__killed">Killed</span></li>
+                    <li>Time-Lost Battalion <span class="bosses__killed">Killed</span></li>
+                    <li>Sylvestris Dusksong <span class="bosses__killed">Killed</span></li>
+                    <li>Anara Chillwind <span class="bosses__killed">Killed</span></li>
+                    <li>Elder Minderel <span class="bosses__killed">Killed</span></li>
+                    <li>Tracker Stillwind <span class="bosses__killed">Killed</span></li>
+                    <li>Council of Thorns <span>Not yet</span></li>
+                    <li>Nythus the Dreambound <span>Not yet</span></li>
+                    <li>The Wild King <span>Not yet</span></li>
+                </ol>
+            </div>
         </section>
 
         <section class="section wrap" aria-labelledby="rules-title">
