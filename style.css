@@ -1999,6 +1999,30 @@ h3 {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
 }
 
+/* Raid progress: About's friends boxes on a grid (three columns, then two,
+   then one), each boss's name on the left and "Killed" or "Not yet" on the
+   right. The words carry the state; the brass only repeats it. */
+.bosses {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+}
+
+.bosses li {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 16px;
+}
+
+.bosses span {
+    flex: none;
+}
+
+.bosses .bosses__killed {
+    color: var(--brass);
+    font-weight: 600;
+}
+
 /* Ranks: the chip a new member starts on */
 .chips .chips__start {
     border-color: var(--brass);
@@ -2008,6 +2032,14 @@ h3 {
 @media (max-width: 599px) {
     .realm--plain {
         padding: 8px 0;
+    }
+
+    .bosses {
+        gap: 6px;
+    }
+
+    .bosses li {
+        padding: 7px 14px;
     }
 }
 
