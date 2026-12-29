@@ -37,9 +37,10 @@ Checks (AGENTS.md has the rules behind them):
  10. Reminders: the footer year
  11. Page head: canonical and og:url are the page's own address, and each
      page loads exactly its own scripts, in <head>, with defer where expected
- 12. Raid progress: the count on Home's WoW Forever card and the one on /join/
-     match /join/'s boss list (bosses killed and total), with the same raid
-     and difficulty, and each boss says "Killed" or "Not yet"
+ 12. Raid progress: every raid on Home's WoW Forever card is on /join/ and the
+     other way round (same name and difficulty), both counts match that raid's
+     boss list on /join/ (bosses killed and total), and each boss says
+     "Killed" or "Not yet"
 A past data-raids-start is fine: raid-times.js only ever shows raids that
 haven't ended, so it can't show a stale date.
 """
@@ -1816,14 +1817,15 @@ def check_head(pages, report):
 # ---------------------------------------------------------------------------
 # 12. Raid progress
 
-# Where the count is written out ([data-raid-progress]), how it reads there,
-# and an example. /join/ also has the boss list, <ol class="friends bosses">.
+# Where the counts are written out ([data-raid-progress], one per raid), how
+# they read there, and an example. /join/ also has each raid's boss list,
+# <ol class="friends bosses">, in the same <div class="raid"> as its count.
 PROGRESS_LIST_PAGE = "join/index.html"
 PROGRESS_TEXT = {
     "index.html": (re.compile(r"(?P<raid>.+): (?P<killed>[0-9]+)/(?P<total>[0-9]+) (?P<difficulty>[A-Za-z]+)"),
                    "Hyjal Summit: 10/13 Normal"),
     "join/index.html": (re.compile(r"(?P<raid>.+), (?P<difficulty>[A-Za-z]+): "
-                                   r"(?P<killed>[0-9]+) of (?P<total>[0-9]+) bosses"),
+                                   r"(?P<killed>[0-9]+) of (?P<total>[0-9]+) boss(?:es)?"),
                         "Hyjal Summit, Normal: 10 of 13 bosses"),
 }
 # Each boss's state is this text in a <span> after the name -> whether that
@@ -1831,67 +1833,100 @@ PROGRESS_TEXT = {
 BOSS_STATES = {"Killed": True, "Not yet": False}
 
 
-def check_progress(pages, report):
-    # The boss list is what the two written counts are compared with.
-    counted = None
-    lists = [n for n in pages[PROGRESS_LIST_PAGE].nodes if n.has_class("bosses")]
-    if len(lists) != 1:
-        report.error("progress", at(PROGRESS_LIST_PAGE, lists[1].line if lists else None),
-                     'has {} elements with the class "bosses"; it needs exactly one, the raid progress list '
-                     '(<ol class="friends bosses">)'.format(len(lists)))
-    else:
-        killed, names, readable = 0, set(), True
-        bosses = [n for n in lists[0].children if n.tag == "li"]
-        for boss in bosses:
-            where = at(PROGRESS_LIST_PAGE, boss.line)
-            name = squash(boss.content())
-            if not name:
-                report.error("progress", where, "a boss in the raid progress list has no name")
-            elif name.lower() in names:
-                report.error("progress", where, "{} is in the raid progress list twice".format(name))
-            names.add(name.lower())
-            spans = [n for n in boss.walk() if n.tag == "span"]
-            state = squash(spans[0].content()) if len(spans) == 1 else None
-            if state not in BOSS_STATES:
-                readable = False
-                report.error("progress", where,
-                             '{} needs exactly one state after its name: <span class="bosses__killed">Killed</span> '
-                             'or <span>Not yet</span>'.format(name or "a boss"))
-                continue
-            killed += BOSS_STATES[state]
-            if spans[0].has_class("bosses__killed") != BOSS_STATES[state]:
-                report.error("progress", where,
-                             '{} reads "{}" but {} the class bosses__killed; write <span class="bosses__killed">'
-                             'Killed</span> or <span>Not yet</span>'.format(
-                                 name, state, "is missing" if BOSS_STATES[state] else "has"))
-        if not bosses:
-            report.error("progress", at(PROGRESS_LIST_PAGE, lists[0].line), "the raid progress list has no bosses")
-        elif readable:
-            counted = (killed, len(bosses))
-
-    raids = {}
-    for rel, (pattern, example) in PROGRESS_TEXT.items():
-        found = [n for n in pages[rel].nodes if "data-raid-progress" in n.attrs]
-        if len(found) != 1:
-            report.error("progress", at(rel, found[1].line if found else None),
-                         "has {} elements with data-raid-progress; it needs exactly one, on the raid progress "
-                         'count ("{}")'.format(len(found), example))
-            continue
-        where, text = at(rel, found[0].line), squash(found[0].content())
-        m = pattern.fullmatch(text)
-        if not m:
-            report.error("progress", where, 'the raid progress reads "{}"; write it like "{}"'.format(text, example))
-            continue
-        raids[rel] = (where, m.group("raid"), m.group("difficulty"))
-        if counted and (int(m.group("killed")), int(m.group("total"))) != counted:
+def count_bosses(node, report):
+    """(killed, total) for one raid's boss list, or None if it can't be
+    counted (reported here)."""
+    killed, names, readable = 0, set(), True
+    bosses = [n for n in node.children if n.tag == "li"]
+    for boss in bosses:
+        where = at(PROGRESS_LIST_PAGE, boss.line)
+        name = squash(boss.content())
+        if not name:
+            report.error("progress", where, "a boss in the raid progress list has no name")
+        elif name.lower() in names:
+            report.error("progress", where, "{} is in the raid progress list twice".format(name))
+        names.add(name.lower())
+        spans = [n for n in boss.walk() if n.tag == "span"]
+        state = squash(spans[0].content()) if len(spans) == 1 else None
+        if state not in BOSS_STATES:
+            readable = False
             report.error("progress", where,
-                         'the raid progress reads "{}", but the boss list on /join/ has {} of {} bosses killed: '
-                         "change them together (README.md -> Updating raid progress)".format(text, *counted))
-    if len(raids) == 2:
-        (_, *home), (where, *join) = raids["index.html"], raids["join/index.html"]
-        if home != join:
-            report.error("progress", where, 'the raid progress is for "{}, {}", but Home\'s is for "{}, {}"'.format(
-                *join, *home))
+                         '{} needs exactly one state after its name: <span class="bosses__killed">Killed</span> '
+                         'or <span>Not yet</span>'.format(name or "a boss"))
+            continue
+        killed += BOSS_STATES[state]
+        if spans[0].has_class("bosses__killed") != BOSS_STATES[state]:
+            report.error("progress", where,
+                         '{} reads "{}" but {} the class bosses__killed; write <span class="bosses__killed">'
+                         'Killed</span> or <span>Not yet</span>'.format(
+                             name, state, "is missing" if BOSS_STATES[state] else "has"))
+    if not bosses:
+        report.error("progress", at(PROGRESS_LIST_PAGE, node.line), "the raid progress list has no bosses")
+        return None
+    return (killed, len(bosses)) if readable else None
+
+
+def check_progress(pages, report):
+    # The raids written on each page: (raid, difficulty) -> (where, text,
+    # (killed, total)). A page with a line that can't be read isn't compared
+    # with the other one, so one typo gives one message.
+    raids, keys, unread = {}, {}, False
+    for rel, (pattern, example) in PROGRESS_TEXT.items():
+        raids[rel] = {}
+        found = [n for n in pages[rel].nodes if "data-raid-progress" in n.attrs]
+        if not found:
+            unread = True
+            report.error("progress", rel, "has no element with data-raid-progress; it needs one for each raid's "
+                                          'count ("{}")'.format(example))
+        for node in found:
+            where, text = at(rel, node.line), squash(node.content())
+            m = pattern.fullmatch(text)
+            if not m:
+                unread = True
+                report.error("progress", where, 'the raid progress reads "{}"; write it like "{}"'.format(text, example))
+                continue
+            key = (m.group("raid"), m.group("difficulty"))
+            if key in raids[rel]:
+                report.error("progress", where, "{}, {} is in the raid progress twice on this page".format(*key))
+                continue
+            raids[rel][key] = (where, text, (int(m.group("killed")), int(m.group("total"))))
+            keys[node] = key
+
+    # Each raid on /join/ is a block with its count and its boss list, and the
+    # list is what both written counts are compared with.
+    page = pages[PROGRESS_LIST_PAGE]
+    counted = {}
+    for node in page.nodes:
+        if (node.has_class("bosses") or "data-raid-progress" in node.attrs) \
+                and not node.closest(lambda a: a.has_class("raid")):
+            report.error("progress", at(page.rel, node.line),
+                         'a raid\'s count and its boss list both go inside that raid\'s <div class="raid">')
+    for block in (n for n in page.nodes if n.has_class("raid")):
+        titles = [n for n in block.walk() if "data-raid-progress" in n.attrs]
+        lists = [n for n in block.walk() if n.has_class("bosses")]
+        if len(titles) != 1 or len(lists) != 1:
+            report.error("progress", at(page.rel, block.line),
+                         'this <div class="raid"> has {} counts (data-raid-progress) and {} boss lists '
+                         '(<ol class="friends bosses">); it needs exactly one of each'.format(len(titles), len(lists)))
+        for node in lists:
+            bosses = count_bosses(node, report)
+            if bosses and len(titles) == len(lists) == 1 and titles[0] in keys:
+                counted[keys[titles[0]]] = bosses
+
+    for rel in PROGRESS_TEXT:
+        for key, (where, text, written) in raids[rel].items():
+            if key in counted and written != counted[key]:
+                report.error("progress", where,
+                             'the raid progress reads "{}", but the boss list on /join/ has {} of {} bosses killed: '
+                             "change them together (README.md -> Updating raid progress)".format(text, *counted[key]))
+    if not unread:
+        home, join = raids["index.html"], raids[PROGRESS_LIST_PAGE]
+        for here, there, missing in ((home, join, "/join/"), (join, home, "Home's WoW Forever card")):
+            for key, (where, _, _) in here.items():
+                if key not in there:
+                    report.error("progress", where, "{}, {} is in the raid progress here but not on {}: every raid "
+                                                    "goes on both pages, with the same name and difficulty".format(
+                                                        *key, missing))
 
 
 # ---------------------------------------------------------------------------
