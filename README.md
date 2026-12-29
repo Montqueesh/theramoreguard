@@ -215,19 +215,28 @@ For a one-off raid that isn't on a weekly night (a launch raid on a Wednesday, s
 
 ## Updating raid progress
 
-The guild's WoW Forever raid progress is written by hand on two pages. After a raid night with a new kill, check the count on [Warcraft Logs](https://forever.warcraftlogs.com/guild/progress/845118), then:
+The guild's WoW Forever raid progress is written by hand on two pages, raid by raid. After a raid night with a new kill, check that raid's count on Warcraft Logs ([Barrow Deeps](https://forever.warcraftlogs.com/guild/progress/845118?zone=3003), [Hyjal Summit](https://forever.warcraftlogs.com/guild/progress/845118?zone=3002)), then, for each raid with a new kill:
 
-1. On Join (`join/index.html`, "Raid progress"), find the boss in `<ol class="friends bosses">` and change `<span>Not yet</span>` to:
+1. On Join (`join/index.html`, "Raid progress"), find the boss in that raid's `<div class="raid">` and change `<span>Not yet</span>` to:
 
    ```html
    <span class="bosses__killed">Killed</span>
    ```
 
-2. Just above that list, raise the count: `Hyjal Summit, Normal: 10 of 13 bosses`.
-3. On Home (`index.html`, the WoW Forever card's "Progress"), raise it too: `Hyjal Summit: 10/13 Normal`.
-4. Bump both pages' `<lastmod>` in `sitemap.xml`.
+2. Raise the count in the heading just above that list: `Hyjal Summit, Normal: 10 of 13 bosses`.
+3. On Home (`index.html`, the WoW Forever card's "Progress"), raise it on that raid's line too: `Hyjal Summit: 10/13 Normal`.
 
-The site check counts the bosses in the list and fails if either count, the raid or the difficulty doesn't match. Don't add kill dates: Warcraft Logs shows each boss's latest kill, which changes every week. For a new raid or difficulty, replace the list and both lines together; showing two raids at once needs a change to the site check (`check_progress`) first.
+Then bump both pages' `<lastmod>` in `sitemap.xml`. The site check counts the bosses in each list and fails if a count on either page doesn't match. Don't add kill dates: Warcraft Logs shows each boss's latest kill, which changes every week.
+
+### Adding a raid
+
+Add a raid once the guild has its first kill there. Both pages list the raids in the order they came out, earliest first.
+
+1. On Join, copy a whole `<div class="raid">` block. Change the heading (`Name, Normal: 1 of 9 bosses`; `1 of 1 boss` for a single-boss raid), the `?zone=` number at the end of the logs link (it's in the address of that raid's progress page on Warcraft Logs), the raid's name in the link's `aria-label`, and the bosses, in the order Warcraft Logs lists them.
+2. On Home, add a line in the same place among the others: `<dd class="facts__value" data-raid-progress>Name: 1/9 Normal</dd>`.
+3. Bump both pages in `sitemap.xml`, and check that Home's two cards still line up at desktop width.
+
+The site check fails if a raid is on one page but not the other, so its name and difficulty must be written the same way on both. A second difficulty of the same raid is a raid of its own here: another block and another line.
 
 ## Old links
 
