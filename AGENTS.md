@@ -94,7 +94,7 @@ Invariants for anyone (human or agent) changing this site. The maintainer guide 
 - Written by hand in two places, no script: Home's Forever card (`<dd class="facts__value" data-raid-progress>Hyjal Summit: 10/13 Normal</dd>`) and Join's "Raid progress" section (`<p class="section-intro" data-raid-progress>Hyjal Summit, Normal: 10 of 13 bosses</p>` above the boss list, `<ol class="friends bosses">`). Change them together, in exactly those forms; site check 12 compares both with the list. README has the steps ("Updating raid progress").
 - Each boss is an `<li>`: its name, then `<span class="bosses__killed">Killed</span>` or `<span>Not yet</span>`. The words carry the state; the class only colors it, so never replace the words with a color or an icon.
 - The bosses are in the order Warcraft Logs lists them (the raid branches, so there's no single kill order). A comma can be part of a name: "Bandalar, Summit Guardian" is one boss.
-- No kill dates: Warcraft Logs' progress page shows each boss's latest kill, which changes every lockout.
+- No kill dates: Warcraft Logs' progress page shows each boss's latest kill, which changes every lockout. Join's "Full logs on Warcraft Logs" goes to that page (`/guild/progress/845118`); "Forever Logs" in the footer and on Home's card goes to the guild page (`/guild/id/845118`).
 - Home's progress sits in its own `<dl class="facts">`, outside the `.schedule` `<dl>`, which has to stay identical to Join's.
 
 ## Files and line endings
