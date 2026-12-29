@@ -40,9 +40,9 @@ New to the repo? Start here.
 
 | Address | File | What's on it |
 | --- | --- | --- |
-| `/` | `index.html` | Home: hero, "Where to find us" (the WoW Forever and MoP Classic cards, with the raid schedule), the guild record, three screenshots from the archive, leadership and a short "Join the Guard" teaser that links to `/join/` |
+| `/` | `index.html` | Home: hero, "Where to find us" (the WoW Forever and MoP Classic cards, with the raid schedule and raid progress), the guild record, three screenshots from the archive, leadership and a short "Join the Guard" teaser that links to `/join/` |
 | `/about/` | `about/index.html` | The guild's story, era by era, plus PvP, friends of the Guard, today's leadership, and the Privacy and Accessibility sections that every footer links to |
-| `/join/` | `join/index.html` | Join the Guard: what a week looks like, raiding (the same raid schedule as Home), roleplay, house rules, ranks and how to join |
+| `/join/` | `join/index.html` | Join the Guard: what a week looks like, raiding (the same raid schedule as Home), raid progress boss by boss, roleplay, house rules, ranks and how to join |
 | `/classic/` | `classic/index.html` | Classic Memories: the gallery from Vanilla through Mists of Pandaria, one section per era, with an era filter |
 | `/forever/` | `forever/index.html` | Forever Memories: the WoW Forever gallery and how to add a memory |
 | any missing address | `404.html` | "Page not found"; GitHub Pages serves it for any URL that doesn't exist |
@@ -213,6 +213,22 @@ Take out dates that have passed now and then, and the whole attribute once none 
 
 For a one-off raid that isn't on a weekly night (a launch raid on a Wednesday, say), take `data-raids-start` out and write the date and time by hand into `<dd class="facts__value schedule__next">` on both pages, with any detail in a `<dd class="facts__note">` after it. Keep the value plain text: `raid-times.js` puts back the text it found on load, so tags inside it would be lost. Afterwards, put `data-raids-start` and the usual text back if the regular raids are running, or write "TBD" if they aren't, and remove the note; the site check prints a WARNING once the written date has passed, and also if the weekday you wrote isn't that date's.
 
+## Updating raid progress
+
+The guild's WoW Forever raid progress is written by hand on two pages. After a raid night with a new kill, check the count on [Warcraft Logs](https://forever.warcraftlogs.com/guild/progress/845118), then:
+
+1. On Join (`join/index.html`, "Raid progress"), find the boss in `<ol class="friends bosses">` and change `<span>Not yet</span>` to:
+
+   ```html
+   <span class="bosses__killed">Killed</span>
+   ```
+
+2. Just above that list, raise the count: `Hyjal Summit, Normal: 10 of 13 bosses`.
+3. On Home (`index.html`, the WoW Forever card's "Progress"), raise it too: `Hyjal Summit: 10/13 Normal`.
+4. Bump both pages' `<lastmod>` in `sitemap.xml`.
+
+The site check counts the bosses in the list and fails if either count, the raid or the difficulty doesn't match. Don't add kill dates: Warcraft Logs shows each boss's latest kill, which changes every week. For a new raid or difficulty, replace the list and both lines together; showing two raids at once needs a change to the site check (`check_progress`) first.
+
 ## Old links
 
 Before the redesign the whole site was one page, so links like `/#about`, `/#wotlk` or `/#yogg` are still out there. `legacy-links.js` (on Home only) sends them on: `#about` to `/about/`, `#privacy` and `#accessibility` to those sections of `/about/`, `#forever` to `/forever/`, and anything else (era and image links) to the same `#` on `/classic/`. Links to ids that exist on Home, such as `#now`, stay on Home; those ids are listed in lowercase in `HOME_IDS` at the top of the script, so add an id there if you add one to `index.html`. Those checks ignore upper and lower case (`/#NOW` stays on Home, `/#About` goes to `/about/`), but a link sent on to `/classic/` keeps its case, because ids there are case-sensitive (`#MoP`).
@@ -249,4 +265,4 @@ Add `--base origin/main` to also check that no memory's shareable link disappear
 
 If the change alters what a page says or shows (new memories, new copy), set that page's `<lastmod>` in `sitemap.xml` to today's date, written `YYYY-MM-DD`. New memories change two pages: their gallery page and Home, whose "Memories in the archive" count goes up. The site check can't tell whether a date is due, so this one is on you.
 
-It checks the shared header and footer, file paths and their case, every memory and thumbnail, the Content Security Policy rules, links to other sites, shareable links, each page's address tags and scripts, the sitemap, the raid schedule and more, and prints one line per problem. Fix every ERROR; a WARNING (a very large image, the footer year is behind, a one-off raid date that has passed or has the wrong weekday, a list of skipped raid dates that have all passed, a "No raid" note whose dates have all passed, a file at the top of the repository that isn't part of the site) is a reminder and doesn't fail. GitHub runs the same check, plus html-validate, on every pull request, so a PR shows a failing "site-check" until it's fixed. Merging into `main` requires that check to pass, so run the site check before you open the PR. AGENTS.md ("Site check") lists everything it covers.
+It checks the shared header and footer, file paths and their case, every memory and thumbnail, the Content Security Policy rules, links to other sites, shareable links, each page's address tags and scripts, the sitemap, the raid schedule, the raid progress and more, and prints one line per problem. Fix every ERROR; a WARNING (a very large image, the footer year is behind, a one-off raid date that has passed or has the wrong weekday, a list of skipped raid dates that have all passed, a "No raid" note whose dates have all passed, a file at the top of the repository that isn't part of the site) is a reminder and doesn't fail. GitHub runs the same check, plus html-validate, on every pull request, so a PR shows a failing "site-check" until it's fixed. Merging into `main` requires that check to pass, so run the site check before you open the PR. AGENTS.md ("Site check") lists everything it covers.

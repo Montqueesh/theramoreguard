@@ -37,6 +37,9 @@ Checks (AGENTS.md has the rules behind them):
  10. Reminders: the footer year
  11. Page head: canonical and og:url are the page's own address, and each
      page loads exactly its own scripts, in <head>, with defer where expected
+ 12. Raid progress: the count on Home's WoW Forever card and the one on /join/
+     match /join/'s boss list (bosses killed and total), with the same raid
+     and difficulty, and each boss says "Killed" or "Not yet"
 A past data-raids-start is fine: raid-times.js only ever shows raids that
 haven't ended, so it can't show a stale date.
 """
@@ -107,6 +110,7 @@ CHECKS = [
     ("schedule", "9. Raid schedule"),
     ("reminders", "10. Reminders"),
     ("head", "11. Page head: canonical, og:url and scripts"),
+    ("progress", "12. Raid progress"),
 ]
 
 
@@ -1810,6 +1814,87 @@ def check_head(pages, report):
 
 
 # ---------------------------------------------------------------------------
+# 12. Raid progress
+
+# Where the count is written out ([data-raid-progress]), how it reads there,
+# and an example. /join/ also has the boss list, <ol class="friends bosses">.
+PROGRESS_LIST_PAGE = "join/index.html"
+PROGRESS_TEXT = {
+    "index.html": (re.compile(r"(?P<raid>.+): (?P<killed>[0-9]+)/(?P<total>[0-9]+) (?P<difficulty>[A-Za-z]+)"),
+                   "Hyjal Summit: 10/13 Normal"),
+    "join/index.html": (re.compile(r"(?P<raid>.+), (?P<difficulty>[A-Za-z]+): "
+                                   r"(?P<killed>[0-9]+) of (?P<total>[0-9]+) bosses"),
+                        "Hyjal Summit, Normal: 10 of 13 bosses"),
+}
+# Each boss's state is this text in a <span> after the name -> whether that
+# <span> has the class bosses__killed, which only colors it.
+BOSS_STATES = {"Killed": True, "Not yet": False}
+
+
+def check_progress(pages, report):
+    # The boss list is what the two written counts are compared with.
+    counted = None
+    lists = [n for n in pages[PROGRESS_LIST_PAGE].nodes if n.has_class("bosses")]
+    if len(lists) != 1:
+        report.error("progress", at(PROGRESS_LIST_PAGE, lists[1].line if lists else None),
+                     'has {} elements with the class "bosses"; it needs exactly one, the raid progress list '
+                     '(<ol class="friends bosses">)'.format(len(lists)))
+    else:
+        killed, names, readable = 0, set(), True
+        bosses = [n for n in lists[0].children if n.tag == "li"]
+        for boss in bosses:
+            where = at(PROGRESS_LIST_PAGE, boss.line)
+            name = squash(boss.content())
+            if not name:
+                report.error("progress", where, "a boss in the raid progress list has no name")
+            elif name.lower() in names:
+                report.error("progress", where, "{} is in the raid progress list twice".format(name))
+            names.add(name.lower())
+            spans = [n for n in boss.walk() if n.tag == "span"]
+            state = squash(spans[0].content()) if len(spans) == 1 else None
+            if state not in BOSS_STATES:
+                readable = False
+                report.error("progress", where,
+                             '{} needs exactly one state after its name: <span class="bosses__killed">Killed</span> '
+                             'or <span>Not yet</span>'.format(name or "a boss"))
+                continue
+            killed += BOSS_STATES[state]
+            if spans[0].has_class("bosses__killed") != BOSS_STATES[state]:
+                report.error("progress", where,
+                             '{} reads "{}" but {} the class bosses__killed; write <span class="bosses__killed">'
+                             'Killed</span> or <span>Not yet</span>'.format(
+                                 name, state, "is missing" if BOSS_STATES[state] else "has"))
+        if not bosses:
+            report.error("progress", at(PROGRESS_LIST_PAGE, lists[0].line), "the raid progress list has no bosses")
+        elif readable:
+            counted = (killed, len(bosses))
+
+    raids = {}
+    for rel, (pattern, example) in PROGRESS_TEXT.items():
+        found = [n for n in pages[rel].nodes if "data-raid-progress" in n.attrs]
+        if len(found) != 1:
+            report.error("progress", at(rel, found[1].line if found else None),
+                         "has {} elements with data-raid-progress; it needs exactly one, on the raid progress "
+                         'count ("{}")'.format(len(found), example))
+            continue
+        where, text = at(rel, found[0].line), squash(found[0].content())
+        m = pattern.fullmatch(text)
+        if not m:
+            report.error("progress", where, 'the raid progress reads "{}"; write it like "{}"'.format(text, example))
+            continue
+        raids[rel] = (where, m.group("raid"), m.group("difficulty"))
+        if counted and (int(m.group("killed")), int(m.group("total"))) != counted:
+            report.error("progress", where,
+                         'the raid progress reads "{}", but the boss list on /join/ has {} of {} bosses killed: '
+                         "change them together (README.md -> Updating raid progress)".format(text, *counted))
+    if len(raids) == 2:
+        (_, *home), (where, *join) = raids["index.html"], raids["join/index.html"]
+        if home != join:
+            report.error("progress", where, 'the raid progress is for "{}, {}", but Home\'s is for "{}, {}"'.format(
+                *join, *home))
+
+
+# ---------------------------------------------------------------------------
 
 def main():
     parser = argparse.ArgumentParser(description="Check the Theramore Guard website before a PR.")
@@ -1852,6 +1937,7 @@ def main():
     check_schedule(pages, today, report)
     check_reminders(pages, today, report)
     check_head(pages, report)
+    check_progress(pages, report)
 
     report.print(time.perf_counter() - started)
     return 1 if report.count("ERROR") else 0
