@@ -38,9 +38,9 @@ Checks (AGENTS.md has the rules behind them):
  11. Page head: canonical and og:url are the page's own address, and each
      page loads exactly its own scripts, in <head>, with defer where expected
  12. Raid progress: every raid on Home's WoW Forever card is on /join/ and the
-     other way round (same name and difficulty), both counts match that raid's
-     boss list on /join/ (bosses killed and total), and each boss says
-     "Killed" or "Not yet"
+     other way round (same name, and same difficulty if one is written), both
+     counts match that raid's boss list on /join/ (bosses killed and total),
+     and each boss says "Killed" or "Not yet"
 A past data-raids-start is fine: raid-times.js only ever shows raids that
 haven't ended, so it can't show a stale date.
 """
@@ -1820,13 +1820,15 @@ def check_head(pages, report):
 # Where the counts are written out ([data-raid-progress], one per raid), how
 # they read there, and an example. /join/ also has each raid's boss list,
 # <ol class="friends bosses">, in the same <div class="raid"> as its count.
+# A difficulty is optional, for a raid that has several: "Name: 1/9 Heroic" on
+# Home is "Name, Heroic: 1 of 9 bosses" on /join/, where it's read as part of
+# the raid's name.
 PROGRESS_LIST_PAGE = "join/index.html"
 PROGRESS_TEXT = {
-    "index.html": (re.compile(r"(?P<raid>.+): (?P<killed>[0-9]+)/(?P<total>[0-9]+) (?P<difficulty>[A-Za-z]+)"),
-                   "Hyjal Summit: 10/13 Normal"),
-    "join/index.html": (re.compile(r"(?P<raid>.+), (?P<difficulty>[A-Za-z]+): "
-                                   r"(?P<killed>[0-9]+) of (?P<total>[0-9]+) boss(?:es)?"),
-                        "Hyjal Summit, Normal: 10 of 13 bosses"),
+    "index.html": (re.compile(r"(?P<raid>.+): (?P<killed>[0-9]+)/(?P<total>[0-9]+)(?: (?P<difficulty>[A-Za-z]+))?"),
+                   "Hyjal Summit: 10/13"),
+    "join/index.html": (re.compile(r"(?P<raid>.+): (?P<killed>[0-9]+) of (?P<total>[0-9]+) boss(?:es)?"),
+                        "Hyjal Summit: 10 of 13 bosses"),
 }
 # Each boss's state is this text in a <span> after the name -> whether that
 # <span> has the class bosses__killed, which only colors it.
@@ -1867,8 +1869,8 @@ def count_bosses(node, report):
 
 
 def check_progress(pages, report):
-    # The raids written on each page: (raid, difficulty) -> (where, text,
-    # (killed, total)). A page with a line that can't be read isn't compared
+    # The raids written on each page: "Name" or "Name, Difficulty" -> (where,
+    # text, (killed, total)). A page with a line that can't be read isn't compared
     # with the other one, so one typo gives one message.
     raids, keys, unread = {}, {}, False
     for rel, (pattern, example) in PROGRESS_TEXT.items():
@@ -1885,9 +1887,10 @@ def check_progress(pages, report):
                 unread = True
                 report.error("progress", where, 'the raid progress reads "{}"; write it like "{}"'.format(text, example))
                 continue
-            key = (m.group("raid"), m.group("difficulty"))
+            difficulty = m.groupdict().get("difficulty")
+            key = m.group("raid") + (", " + difficulty if difficulty else "")
             if key in raids[rel]:
-                report.error("progress", where, "{}, {} is in the raid progress twice on this page".format(*key))
+                report.error("progress", where, "{} is in the raid progress twice on this page".format(key))
                 continue
             raids[rel][key] = (where, text, (int(m.group("killed")), int(m.group("total"))))
             keys[node] = key
@@ -1924,9 +1927,9 @@ def check_progress(pages, report):
         for here, there, missing in ((home, join, "/join/"), (join, home, "Home's WoW Forever card")):
             for key, (where, _, _) in here.items():
                 if key not in there:
-                    report.error("progress", where, "{}, {} is in the raid progress here but not on {}: every raid "
-                                                    "goes on both pages, with the same name and difficulty".format(
-                                                        *key, missing))
+                    report.error("progress", where, "{} is in the raid progress here but not on {}: every raid goes "
+                                                    "on both pages, with the same name (and the same difficulty, if "
+                                                    "one is written)".format(key, missing))
 
 
 # ---------------------------------------------------------------------------

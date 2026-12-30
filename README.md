@@ -223,8 +223,8 @@ The guild's WoW Forever raid progress is written by hand on two pages, raid by r
    <span class="bosses__killed">Killed</span>
    ```
 
-2. Raise the count in the heading just above that list: `Hyjal Summit, Normal: 10 of 13 bosses`.
-3. On Home (`index.html`, the WoW Forever card's "Progress"), raise it on that raid's line too: `Hyjal Summit: 10/13 Normal`.
+2. Raise the count in the heading just above that list: `Hyjal Summit: 10 of 13 bosses`.
+3. On Home (`index.html`, the WoW Forever card's "Progress"), raise it on that raid's line too: `Hyjal Summit: 10/13`.
 
 Then bump both pages' `<lastmod>` in `sitemap.xml`. The site check counts the bosses in each list and fails if a count on either page doesn't match. Don't add kill dates: Warcraft Logs shows each boss's latest kill, which changes every week.
 
@@ -232,11 +232,11 @@ Then bump both pages' `<lastmod>` in `sitemap.xml`. The site check counts the bo
 
 Add a raid once the guild has its first kill there. Both pages list the raids in the order they came out, earliest first.
 
-1. On Join, copy a whole `<div class="raid">` block. Change the heading (`Name, Normal: 1 of 9 bosses`; `1 of 1 boss` for a single-boss raid), the `?zone=` number at the end of the logs link (it's in the address of that raid's progress page on Warcraft Logs), the raid's name in the link's `aria-label`, and the bosses, in the order Warcraft Logs lists them.
-2. On Home, add a line in the same place among the others: `<dd class="facts__value" data-raid-progress>Name: 1/9 Normal</dd>`.
+1. On Join, copy a whole `<div class="raid">` block. Change the heading (`Name: 1 of 9 bosses`; `1 of 1 boss` for a single-boss raid), the `?zone=` number at the end of the logs link (it's in the address of that raid's progress page on Warcraft Logs), the raid's name in the link's `aria-label`, and the bosses, in the order Warcraft Logs lists them.
+2. On Home, add a line in the same place among the others: `<dd class="facts__value" data-raid-progress>Name: 1/9</dd>`.
 3. Bump both pages in `sitemap.xml`, and check that Home's two cards still line up at desktop width.
 
-The site check fails if a raid is on one page but not the other, so its name and difficulty must be written the same way on both. A second difficulty of the same raid is a raid of its own here: another block and another line.
+The site check fails if a raid is on one page but not the other, so its name must be written the same way on both. Don't write a difficulty: WoW Forever's raids have only one. If a raid ever has several, each difficulty is a raid of its own here, with its own block and its own line, and both pages name it: `Name, Heroic: 1 of 9 bosses` on Join, `Name: 1/9 Heroic` on Home.
 
 ## Old links
 
